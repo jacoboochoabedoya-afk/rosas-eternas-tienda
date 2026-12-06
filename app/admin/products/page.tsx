@@ -7,9 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import ProductMediaManager from "./ProductMediaManager";
 import ProductCategorySelector from "./ProductCategorySelector";
 import ProductEditor from "./ProductEditor";
-import ProductVariantsManager from "./ProductVariantsManager";
+import DuplicateProductButton from "./DuplicateProductButton";
 
-// Permite esperar los datos dinámicos durante cada solicitud.
 export const instant = false;
 
 type Product = {
@@ -30,16 +29,6 @@ type ProductMedia = {
   description: string | null;
   sort_order: number | null;
   variant_id: string | null;
-};
-
-type ProductVariant = {
-  id: string;
-  product_code: string;
-  name: string;
-  color: string | null;
-  price_override: number | string | null;
-  is_available: boolean;
-  sort_order: number;
 };
 
 type ProductCategory = {
@@ -86,13 +75,12 @@ export default async function AdminProductsPage() {
     redirect("/");
   }
 
-  // CONSULTAR PRODUCTOS, GALERÍAS, CATEGORÍAS Y PRESENTACIONES
+  // CONSULTAR INFORMACIÓN
   const [
     productsResult,
     mediaResult,
     categoriesResult,
     assignmentsResult,
-    variantsResult,
   ] = await Promise.all([
     supabase
       .from("store_products")
@@ -117,66 +105,59 @@ export default async function AdminProductsPage() {
     supabase
       .from("product_category_assignments")
       .select("product_code, category_id, sort_order"),
-
-    supabase
-      .from("product_variants")
-      .select(
-        "id, product_code, name, color, price_override, is_available, sort_order"
-      )
-      .order("sort_order", { ascending: true }),
   ]);
 
+  // MANEJAR ERRORES
   let error = "";
 
   if (productsResult.error) {
-    error = "Error consultando productos: " + productsResult.error.message;
+    error =
+      "Error consultando productos: " +
+      productsResult.error.message;
   } else if (mediaResult.error) {
-    error = "Error consultando fotografías: " + mediaResult.error.message;
+    error =
+      "Error consultando fotografías: " +
+      mediaResult.error.message;
   } else if (categoriesResult.error) {
-    error = "Error consultando categorías: " + categoriesResult.error.message;
+    error =
+      "Error consultando categorías: " +
+      categoriesResult.error.message;
   } else if (assignmentsResult.error) {
     error =
       "Error consultando asignaciones: " +
       assignmentsResult.error.message;
-  } else if (variantsResult.error) {
-    error =
-      "Error consultando presentaciones: " +
-      variantsResult.error.message;
   }
 
   const products = (productsResult.data ?? []) as Product[];
   const mediaRows = (mediaResult.data ?? []) as ProductMedia[];
   const categories = (categoriesResult.data ?? []) as ProductCategory[];
-  const assignments = (assignmentsResult.data ?? []) as ProductAssignment[];
-  const variants = (variantsResult.data ?? []) as ProductVariant[];
+  const assignments =
+    (assignmentsResult.data ?? []) as ProductAssignment[];
 
-  // AGRUPAR FOTOGRAFÍAS Y VIDEOS POR PRODUCTO
+  // AGRUPAR GALERÍAS
   const mediaByProduct = new Map<string, ProductMedia[]>();
 
   for (const item of mediaRows) {
-    const current = mediaByProduct.get(item.product_code) ?? [];
+    const current =
+      mediaByProduct.get(item.product_code) ?? [];
+
     current.push(item);
     mediaByProduct.set(item.product_code, current);
   }
 
-  // AGRUPAR PRESENTACIONES POR PRODUCTO
-  const variantsByProduct = new Map<string, ProductVariant[]>();
-
-  for (const variant of variants) {
-    const current =
-      variantsByProduct.get(variant.product_code) ?? [];
-
-    current.push(variant);
-    variantsByProduct.set(variant.product_code, current);
-  }
-
-  // RELACIONAR CATEGORÍAS CON PRODUCTOS
+  // ORGANIZAR CATEGORÍAS
   const assignmentByProduct = new Map(
-    assignments.map((item) => [item.product_code, item])
+    assignments.map((item) => [
+      item.product_code,
+      item,
+    ])
   );
 
   const categoryById = new Map(
-    categories.map((item) => [item.id, item.name])
+    categories.map((item) => [
+      item.id,
+      item.name,
+    ])
   );
 
   const assignedCount = products.filter((product) =>
@@ -190,6 +171,8 @@ export default async function AdminProductsPage() {
   return (
     <main className="min-h-screen bg-[#fff8fa] p-4 text-gray-800 sm:p-6">
       <div className="mx-auto max-w-7xl">
+
+        {/* ENCABEZADO */}
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium tracking-widest text-pink-500">
@@ -201,7 +184,7 @@ export default async function AdminProductsPage() {
             </h1>
 
             <p className="mt-2 text-sm text-gray-600">
-              Organiza publicaciones, categorías, fotografías, videos y presentaciones.
+              Administra productos, categorías, fotografías y videos.
             </p>
           </div>
 
@@ -265,13 +248,14 @@ export default async function AdminProductsPage() {
               </div>
             </div>
 
+            {/* INFORMACIÓN DE DUPLICACIÓN */}
             <div className="mb-6 rounded-xl border border-pink-100 bg-pink-50 p-4 text-sm leading-6 text-pink-900">
-              <strong>Administración:</strong> cada publicación conserva
-              su código y precio principal. Puedes crear y duplicar
-              presentaciones con galerías independientes.
+              <strong>Duplicar productos:</strong>{" "}
+              crea una copia independiente para publicar otro diseño
+              sin modificar el producto original.
             </div>
 
-            {/* FORMULARIO PARA CREAR PRODUCTOS */}
+            {/* CREAR PRODUCTO */}
             <ProductEditor product={null} />
 
             {products.length === 0 ? (
@@ -280,12 +264,10 @@ export default async function AdminProductsPage() {
               </div>
             ) : (
               <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
+
                 {products.map((product) => {
                   const productMedia =
                     mediaByProduct.get(product.product_code) ?? [];
-
-                  const productVariants =
-                    variantsByProduct.get(product.product_code) ?? [];
 
                   const assignment =
                     assignmentByProduct.get(product.product_code);
@@ -307,7 +289,8 @@ export default async function AdminProductsPage() {
                         .data.publicUrl
                     : "";
 
-                  const imageUrl = storageImage || product.image_url || "";
+                  const imageUrl =
+                    storageImage || product.image_url || "";
 
                   return (
                     <article
@@ -329,6 +312,8 @@ export default async function AdminProductsPage() {
                       </div>
 
                       <div className="p-5">
+
+                        {/* INFORMACIÓN */}
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-pink-600">
                             {product.product_code}
@@ -367,6 +352,13 @@ export default async function AdminProductsPage() {
                           </p>
                         )}
 
+                        {/* BOTÓN DUPLICAR */}
+                        <div className="mt-4">
+                          <DuplicateProductButton
+                            productCode={product.product_code}
+                          />
+                        </div>
+
                         {/* EDITAR PRODUCTO */}
                         <ProductEditor product={product} />
 
@@ -375,26 +367,19 @@ export default async function AdminProductsPage() {
                           key={`${product.product_code}-category`}
                           productCode={product.product_code}
                           categories={categories}
-                          initialCategoryId={assignment?.category_id ?? null}
+                          initialCategoryId={
+                            assignment?.category_id ?? null
+                          }
                           initialSortOrder={
                             assignment?.sort_order ??
                             Math.max(1, product.sort_order)
                           }
                         />
 
-                        {/* GALERÍA GENERAL DEL PRODUCTO */}
+                        {/* GALERÍA GENERAL */}
                         <ProductMediaManager
                           key={`${product.product_code}-general`}
                           productCode={product.product_code}
-                          media={productMedia}
-                        />
-
-                        {/* ADMINISTRACIÓN DE PRESENTACIONES */}
-                        <ProductVariantsManager
-                          key={`${product.product_code}-variants`}
-                          productCode={product.product_code}
-                          basePrice={Number(product.price) || 0}
-                          variants={productVariants}
                           media={productMedia}
                         />
                       </div>
