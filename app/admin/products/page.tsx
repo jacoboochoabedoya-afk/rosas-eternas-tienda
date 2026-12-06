@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import ProductMediaManager from "./ProductMediaManager";
 import ProductCategorySelector from "./ProductCategorySelector";
 import ProductEditor from "./ProductEditor";
+import ProductVariantsManager from "./ProductVariantsManager";
 
 // Permite esperar los datos dinámicos durante cada solicitud.
 export const instant = false;
@@ -29,6 +30,16 @@ type ProductMedia = {
   description: string | null;
   sort_order: number | null;
   variant_id: string | null;
+};
+
+type ProductVariant = {
+  id: string;
+  product_code: string;
+  name: string;
+  color: string | null;
+  price_override: number | string | null;
+  is_available: boolean;
+  sort_order: number;
 };
 
 type ProductCategory = {
@@ -75,12 +86,13 @@ export default async function AdminProductsPage() {
     redirect("/");
   }
 
-  // CONSULTAR DIRECTAMENTE SUPABASE
+  // CONSULTAR PRODUCTOS, GALERÍAS, CATEGORÍAS Y PRESENTACIONES
   const [
     productsResult,
     mediaResult,
     categoriesResult,
     assignmentsResult,
+    variantsResult,
   ] = await Promise.all([
     supabase
       .from("store_products")
@@ -105,6 +117,13 @@ export default async function AdminProductsPage() {
     supabase
       .from("product_category_assignments")
       .select("product_code, category_id, sort_order"),
+
+    supabase
+      .from("product_variants")
+      .select(
+        "id, product_code, name, color, price_override, is_available, sort_order"
+      )
+      .order("sort_order", { ascending: true }),
   ]);
 
   let error = "";
@@ -116,21 +135,39 @@ export default async function AdminProductsPage() {
   } else if (categoriesResult.error) {
     error = "Error consultando categorías: " + categoriesResult.error.message;
   } else if (assignmentsResult.error) {
-    error = "Error consultando asignaciones: " + assignmentsResult.error.message;
+    error =
+      "Error consultando asignaciones: " +
+      assignmentsResult.error.message;
+  } else if (variantsResult.error) {
+    error =
+      "Error consultando presentaciones: " +
+      variantsResult.error.message;
   }
 
   const products = (productsResult.data ?? []) as Product[];
   const mediaRows = (mediaResult.data ?? []) as ProductMedia[];
   const categories = (categoriesResult.data ?? []) as ProductCategory[];
   const assignments = (assignmentsResult.data ?? []) as ProductAssignment[];
+  const variants = (variantsResult.data ?? []) as ProductVariant[];
 
-  // AGRUPAR FOTOGRAFÍAS POR PRODUCTO
+  // AGRUPAR FOTOGRAFÍAS Y VIDEOS POR PRODUCTO
   const mediaByProduct = new Map<string, ProductMedia[]>();
 
   for (const item of mediaRows) {
     const current = mediaByProduct.get(item.product_code) ?? [];
     current.push(item);
     mediaByProduct.set(item.product_code, current);
+  }
+
+  // AGRUPAR PRESENTACIONES POR PRODUCTO
+  const variantsByProduct = new Map<string, ProductVariant[]>();
+
+  for (const variant of variants) {
+    const current =
+      variantsByProduct.get(variant.product_code) ?? [];
+
+    current.push(variant);
+    variantsByProduct.set(variant.product_code, current);
   }
 
   // RELACIONAR CATEGORÍAS CON PRODUCTOS
@@ -164,7 +201,7 @@ export default async function AdminProductsPage() {
             </h1>
 
             <p className="mt-2 text-sm text-gray-600">
-              Organiza publicaciones, categorías, fotografías y videos.
+              Organiza publicaciones, categorías, fotografías, videos y presentaciones.
             </p>
           </div>
 
@@ -229,9 +266,9 @@ export default async function AdminProductsPage() {
             </div>
 
             <div className="mb-6 rounded-xl border border-pink-100 bg-pink-50 p-4 text-sm leading-6 text-pink-900">
-              <strong>Administración:</strong> cada publicación tiene su
-              propio código, precio y galería. Aquí puedes organizar sus
-              categorías y administrar sus fotografías y videos.
+              <strong>Administración:</strong> cada publicación conserva
+              su código y precio principal. Puedes crear y duplicar
+              presentaciones con galerías independientes.
             </div>
 
             {/* FORMULARIO PARA CREAR PRODUCTOS */}
@@ -246,6 +283,9 @@ export default async function AdminProductsPage() {
                 {products.map((product) => {
                   const productMedia =
                     mediaByProduct.get(product.product_code) ?? [];
+
+                  const productVariants =
+                    variantsByProduct.get(product.product_code) ?? [];
 
                   const assignment =
                     assignmentByProduct.get(product.product_code);
@@ -327,7 +367,7 @@ export default async function AdminProductsPage() {
                           </p>
                         )}
 
-                        {/* FORMULARIO PARA EDITAR ESTE PRODUCTO */}
+                        {/* EDITAR PRODUCTO */}
                         <ProductEditor product={product} />
 
                         {/* CATEGORÍA */}
@@ -342,10 +382,19 @@ export default async function AdminProductsPage() {
                           }
                         />
 
-                        {/* FOTOGRAFÍAS Y VIDEOS */}
+                        {/* GALERÍA GENERAL DEL PRODUCTO */}
                         <ProductMediaManager
                           key={`${product.product_code}-general`}
                           productCode={product.product_code}
+                          media={productMedia}
+                        />
+
+                        {/* ADMINISTRACIÓN DE PRESENTACIONES */}
+                        <ProductVariantsManager
+                          key={`${product.product_code}-variants`}
+                          productCode={product.product_code}
+                          basePrice={Number(product.price) || 0}
+                          variants={productVariants}
                           media={productMedia}
                         />
                       </div>
