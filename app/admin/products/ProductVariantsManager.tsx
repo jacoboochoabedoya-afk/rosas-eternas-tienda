@@ -68,6 +68,7 @@ export default function ProductVariantsManager({
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState("");
   const [newPrice, setNewPrice] = useState("");
+  const [duplicatingFrom, setDuplicatingFrom] = useState<string | null>(null);
 
   const [creating, setCreating] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -93,6 +94,28 @@ export default function ProductVariantsManager({
     );
   }
 
+  // PREPARAR UNA COPIA DE LA PRESENTACIÓN
+  function duplicateVariant(variant: ProductVariant) {
+    setNewName(`${variant.name} (copia)`);
+    setNewColor(variant.color ?? "");
+    setNewPrice(
+      variant.price_override == null
+        ? ""
+        : String(variant.price_override)
+    );
+
+    setDuplicatingFrom(variant.name);
+    setMessage("");
+
+    document
+      .getElementById(`form-presentacion-${productCode}`)
+      ?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+  }
+
+  // CREAR UNA PRESENTACIÓN NUEVA O DUPLICADA
   async function createVariant(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
@@ -146,7 +169,13 @@ export default function ProductVariantsManager({
       setNewColor("");
       setNewPrice("");
 
-      setMessage("¡Presentación creada correctamente!");
+      setMessage(
+        duplicatingFrom
+          ? `¡Presentación duplicada desde ${duplicatingFrom}! Ahora puedes subir sus propias fotografías.`
+          : "¡Presentación creada correctamente!"
+      );
+
+      setDuplicatingFrom(null);
 
       router.refresh();
     } catch (error) {
@@ -160,6 +189,7 @@ export default function ProductVariantsManager({
     }
   }
 
+  // GUARDAR CAMBIOS DE UNA PRESENTACIÓN
   async function saveVariant(variant: ProductVariant) {
     setSavingId(variant.id);
     setMessage("");
@@ -227,6 +257,7 @@ export default function ProductVariantsManager({
     }
   }
 
+  // ELIMINAR UNA PRESENTACIÓN
   async function deleteVariant(variant: ProductVariant) {
     const confirmed = window.confirm(
       `¿Deseas eliminar la presentación "${variant.name}" y todas sus fotografías? Esta acción no se puede deshacer.`
@@ -238,7 +269,6 @@ export default function ProductVariantsManager({
     setMessage("");
 
     try {
-      // Consultar los archivos de esta variante.
       const { data: files, error: mediaError } = await supabase
         .from("product_media")
         .select("storage_path")
@@ -249,8 +279,6 @@ export default function ProductVariantsManager({
         throw new Error(mediaError.message);
       }
 
-      // Eliminar la variante.
-      // La relación ON DELETE CASCADE elimina sus registros de fotografías.
       const { data, error } = await supabase
         .from("product_variants")
         .delete()
@@ -271,7 +299,6 @@ export default function ProductVariantsManager({
         current.filter((item) => item.id !== variant.id)
       );
 
-      // Eliminar también los archivos físicos de Storage.
       const paths = (files ?? []).map(
         (file) => file.storage_path
       );
@@ -292,7 +319,7 @@ export default function ProductVariantsManager({
 
       setMessage(
         storageWarning ||
-        "La presentación y sus fotografías se eliminaron correctamente."
+          "La presentación y sus fotografías se eliminaron correctamente."
       );
 
       router.refresh();
@@ -314,8 +341,8 @@ export default function ProductVariantsManager({
       </h3>
 
       <p className="mb-4 text-xs leading-5 text-gray-500">
-        Agrega los diferentes diseños y colores de este producto.
-        Cada presentación puede tener sus propias fotografías y precio.
+        Crea y duplica diseños. Cada presentación tiene su propia galería
+        de fotografías y videos.
       </p>
 
       <div className="mb-5 rounded-lg bg-pink-50 p-3">
@@ -328,14 +355,28 @@ export default function ProductVariantsManager({
         </p>
 
         <p className="mt-1 text-xs text-pink-600">
-          Cuando una presentación no tenga precio propio, utilizará este valor.
+          Si una presentación no tiene precio propio, utilizará este valor.
         </p>
       </div>
 
-      <div className="mb-6 rounded-xl border border-gray-200 bg-white p-4">
+      {/* FORMULARIO PARA CREAR O DUPLICAR */}
+      <div
+        id={`form-presentacion-${productCode}`}
+        className="mb-6 rounded-xl border border-gray-200 bg-white p-4"
+      >
         <h4 className="mb-3 font-semibold text-gray-800">
-          + Crear nueva presentación
+          {duplicatingFrom
+            ? `Duplicar: ${duplicatingFrom}`
+            : "+ Crear nueva presentación"}
         </h4>
+
+        {duplicatingFrom && (
+          <p className="mb-3 rounded-lg bg-purple-50 p-3 text-xs text-purple-800">
+            Se copiarán el nombre, color y precio. La nueva presentación
+            tendrá una galería independiente y vacía. Cambia el nombre
+            antes de guardarla.
+          </p>
+        )}
 
         <form onSubmit={createVariant} className="space-y-3">
           <div>
@@ -347,7 +388,7 @@ export default function ProductVariantsManager({
               type="text"
               value={newName}
               onChange={(event) => setNewName(event.target.value)}
-              placeholder="Ej. Rojo clásico, Diseño rosado..."
+              placeholder="Ej. Aurora, Místico, Cielo eterno..."
               className="w-full rounded-lg border border-gray-200 p-3 text-sm outline-none focus:border-pink-400"
               maxLength={100}
               required
@@ -363,7 +404,7 @@ export default function ProductVariantsManager({
               type="text"
               value={newColor}
               onChange={(event) => setNewColor(event.target.value)}
-              placeholder="Ej. Rojo, rosado, blanco..."
+              placeholder="Ej. Rosa rosa, azul, verde..."
               className="w-full rounded-lg border border-gray-200 p-3 text-sm outline-none focus:border-pink-400"
               maxLength={60}
             />
@@ -385,196 +426,226 @@ export default function ProductVariantsManager({
             />
 
             <p className="mt-1 text-xs text-gray-400">
-              Déjalo vacío si esta presentación tiene el precio original.
+              Déjalo vacío si mantiene el precio original.
             </p>
           </div>
+
+          {message && (
+            <p className="rounded-lg bg-pink-50 p-3 text-sm text-pink-800">
+              {message}
+            </p>
+          )}
 
           <button
             type="submit"
             disabled={busy}
             className="w-full rounded-lg bg-pink-600 p-3 text-sm font-semibold text-white hover:bg-pink-700 disabled:opacity-50"
           >
-            {creating ? "Creando..." : "Crear presentación"}
+            {creating
+              ? "Guardando..."
+              : duplicatingFrom
+                ? "Crear presentación duplicada"
+                : "Crear presentación"}
           </button>
+
+          {duplicatingFrom && (
+            <button
+              type="button"
+              onClick={() => {
+                setDuplicatingFrom(null);
+                setNewName("");
+                setNewColor("");
+                setNewPrice("");
+                setMessage("");
+              }}
+              className="w-full rounded-lg border border-gray-200 p-3 text-sm text-gray-600"
+            >
+              Cancelar duplicación
+            </button>
+          )}
         </form>
       </div>
 
-      {message && (
-        <p className="mb-4 rounded-lg bg-pink-50 p-3 text-sm text-pink-800">
-          {message}
-        </p>
-      )}
-
+      {/* PRESENTACIONES REGISTRADAS */}
       <div className="space-y-5">
         {variants.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center">
             <p className="text-sm font-medium text-gray-600">
               Todavía no hay presentaciones.
             </p>
-
-            <p className="mt-1 text-xs text-gray-400">
-              Crea la primera presentación para este producto.
-            </p>
           </div>
         ) : (
-          variants.map((variant, index) => {
-            const variantPrice =
-              variant.price_override === null ||
-              variant.price_override === ""
-                ? basePrice
-                : Number(variant.price_override);
+          [...variants]
+            .sort((a, b) => a.sort_order - b.sort_order)
+            .map((variant, index) => {
+              const variantPrice =
+                variant.price_override === null ||
+                variant.price_override === ""
+                  ? basePrice
+                  : Number(variant.price_override);
 
-            const variantMedia = media.filter(
-              (item) => item.variant_id === variant.id
-            );
+              const variantMedia = media.filter(
+                (item) => item.variant_id === variant.id
+              );
 
-            return (
-              <section
-                key={variant.id}
-                className="overflow-hidden rounded-xl border border-pink-100 bg-white"
-              >
-                <div className="border-b border-pink-100 bg-pink-50 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h4 className="font-semibold text-pink-800">
-                      Presentación {index + 1}
-                    </h4>
+              return (
+                <section
+                  key={variant.id}
+                  className="overflow-hidden rounded-xl border border-pink-100 bg-white"
+                >
+                  <div className="border-b border-pink-100 bg-pink-50 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-semibold text-pink-800">
+                          {variant.name}
+                        </h4>
 
-                    <span
-                      className={`rounded-full px-2 py-1 text-xs ${
-                        variant.is_available
-                          ? "bg-green-100 text-green-700"
-                          : "bg-gray-200 text-gray-600"
-                      }`}
+                        <p className="mt-1 text-xs text-gray-500">
+                          {variant.color || "Sin color especificado"}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-full px-2 py-1 text-xs ${
+                            variant.is_available
+                              ? "bg-green-100 text-green-700"
+                              : "bg-gray-200 text-gray-600"
+                          }`}
+                        >
+                          {variant.is_available
+                            ? "Disponible"
+                            : "Desactivada"}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => duplicateVariant(variant)}
+                          disabled={busy}
+                          className="rounded-lg bg-purple-700 px-3 py-2 text-xs font-semibold text-white hover:bg-purple-800 disabled:opacity-50"
+                        >
+                          Duplicar
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 p-4">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-gray-600">
+                        Nombre
+                      </label>
+
+                      <input
+                        type="text"
+                        value={variant.name}
+                        onChange={(event) =>
+                          updateVariant(
+                            variant.id,
+                            "name",
+                            event.target.value
+                          )
+                        }
+                        maxLength={100}
+                        className="w-full rounded-lg border p-2 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-gray-600">
+                        Color
+                      </label>
+
+                      <input
+                        type="text"
+                        value={variant.color ?? ""}
+                        onChange={(event) =>
+                          updateVariant(
+                            variant.id,
+                            "color",
+                            event.target.value
+                          )
+                        }
+                        maxLength={60}
+                        className="w-full rounded-lg border p-2 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-gray-600">
+                        Precio especial
+                      </label>
+
+                      <input
+                        type="number"
+                        min="0"
+                        step="1000"
+                        value={variant.price_override ?? ""}
+                        onChange={(event) =>
+                          updateVariant(
+                            variant.id,
+                            "price_override",
+                            event.target.value
+                          )
+                        }
+                        className="w-full rounded-lg border p-2 text-sm"
+                      />
+
+                      <p className="mt-1 text-xs text-gray-400">
+                        Precio aplicado: {formatCOP(variantPrice)}
+                      </p>
+                    </div>
+
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={variant.is_available}
+                        onChange={(event) =>
+                          updateVariant(
+                            variant.id,
+                            "is_available",
+                            event.target.checked
+                          )
+                        }
+                        className="h-4 w-4 accent-pink-600"
+                      />
+                      Disponible
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => saveVariant(variant)}
+                      disabled={busy}
+                      className="w-full rounded-lg bg-pink-600 p-3 text-sm font-semibold text-white hover:bg-pink-700 disabled:opacity-50"
                     >
-                      {variant.is_available
-                        ? "Disponible"
-                        : "Desactivada"}
-                    </span>
+                      {savingId === variant.id
+                        ? "Guardando..."
+                        : "Guardar cambios"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => deleteVariant(variant)}
+                      disabled={busy}
+                      className="w-full rounded-lg border border-red-200 bg-red-50 p-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
+                    >
+                      {deletingId === variant.id
+                        ? "Eliminando..."
+                        : "Eliminar presentación"}
+                    </button>
                   </div>
 
-                  <p className="mt-1 text-xs text-gray-500">
-                    {variant.name}
-                  </p>
-                </div>
-
-                <div className="space-y-3 p-4">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">
-                      Nombre
-                    </label>
-
-                    <input
-                      type="text"
-                      value={variant.name}
-                      onChange={(event) =>
-                        updateVariant(
-                          variant.id,
-                          "name",
-                          event.target.value
-                        )
-                      }
-                      maxLength={100}
-                      className="w-full rounded-lg border p-2 text-sm"
+                  <div className="border-t border-gray-100 px-4 pb-4">
+                    <ProductMediaManager
+                      key={variant.id}
+                      productCode={productCode}
+                      variantId={variant.id}
+                      media={variantMedia}
                     />
                   </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">
-                      Color
-                    </label>
-
-                    <input
-                      type="text"
-                      value={variant.color ?? ""}
-                      onChange={(event) =>
-                        updateVariant(
-                          variant.id,
-                          "color",
-                          event.target.value
-                        )
-                      }
-                      maxLength={60}
-                      placeholder="Color de esta presentación"
-                      className="w-full rounded-lg border p-2 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">
-                      Precio especial
-                    </label>
-
-                    <input
-                      type="number"
-                      min="0"
-                      step="1000"
-                      value={variant.price_override ?? ""}
-                      onChange={(event) =>
-                        updateVariant(
-                          variant.id,
-                          "price_override",
-                          event.target.value
-                        )
-                      }
-                      placeholder={`Precio original: ${basePrice}`}
-                      className="w-full rounded-lg border p-2 text-sm"
-                    />
-
-                    <p className="mt-1 text-xs text-gray-400">
-                      Precio que se aplicará: {formatCOP(variantPrice)}
-                    </p>
-                  </div>
-
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={variant.is_available}
-                      onChange={(event) =>
-                        updateVariant(
-                          variant.id,
-                          "is_available",
-                          event.target.checked
-                        )
-                      }
-                      className="h-4 w-4 accent-pink-600"
-                    />
-                    Disponible para los clientes
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => saveVariant(variant)}
-                    disabled={busy}
-                    className="w-full rounded-lg bg-pink-600 p-3 text-sm font-semibold text-white hover:bg-pink-700 disabled:opacity-50"
-                  >
-                    {savingId === variant.id
-                      ? "Guardando..."
-                      : "Guardar cambios"}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => deleteVariant(variant)}
-                    disabled={busy}
-                    className="w-full rounded-lg border border-red-200 bg-red-50 p-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
-                  >
-                    {deletingId === variant.id
-                      ? "Eliminando..."
-                      : "Eliminar presentación"}
-                  </button>
-                </div>
-
-                <div className="border-t border-gray-100 px-4 pb-4">
-                  <ProductMediaManager
-                    key={variant.id}
-                    productCode={productCode}
-                    variantId={variant.id}
-                    media={variantMedia}
-                  />
-                </div>
-              </section>
-            );
-          })
+                </section>
+              );
+            })
         )}
       </div>
     </div>
