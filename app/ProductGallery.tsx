@@ -62,7 +62,9 @@ export default function ProductGallery({
           <video
             key={activeItem.url}
             src={activeItem.url}
-            controls
+            autoPlay
+            muted
+            playsInline
             preload="metadata"
             className="h-full w-full bg-black object-contain"
           />
