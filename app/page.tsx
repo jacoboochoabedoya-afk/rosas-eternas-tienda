@@ -491,6 +491,13 @@ export default async function Home() {
           Detalles artesanales hechos en Manizales, Colombia.
         </p>
 
+        <a
+          href="/admin/login"
+          className="mt-7 inline-flex rounded-full border border-[#d7b9c1] px-6 py-2 text-xs tracking-wide text-[#ead8dc] transition hover:bg-white/10"
+        >
+          Administración
+        </a>
+
         <p className="mt-6 text-xs tracking-wider text-[#d7b9c1]">
           © {new Date().getFullYear()} ROSAS ETERNAS. TODOS LOS DERECHOS
           RESERVADOS.
