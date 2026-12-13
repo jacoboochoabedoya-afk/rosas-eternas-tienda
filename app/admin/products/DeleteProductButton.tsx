@@ -74,7 +74,7 @@ Esta acción no se puede deshacer.`
         disabled={loading}
         className="w-full rounded-lg border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {loading ? "Eliminando..." : "Eliminar producto"}
+        {loading ? "Eliminando..." : "Eliminar presentación"}
       </button>
 
       {error && (
