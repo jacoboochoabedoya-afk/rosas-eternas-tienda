@@ -1,4 +1,3 @@
-
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import OrderBuilder from "./OrderBuilder";
@@ -381,11 +380,12 @@ export default async function Home() {
             </a>
           </nav>
 
+          {/* BOTÓN PARA CONSULTAR EL ESTADO DEL PEDIDO */}
           <a
-            href="#realizar-pedido"
+            href="/consultar-pedido"
             className="rounded-full border border-[#bd8997] px-4 py-2 text-sm text-[#9d6475] transition hover:bg-[#f8edef]"
           >
-            Mi pedido
+            Consultar estado
           </a>
         </div>
       </header>
