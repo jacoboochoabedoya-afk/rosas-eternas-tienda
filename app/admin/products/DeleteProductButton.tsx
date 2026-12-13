@@ -18,13 +18,9 @@ export default function DeleteProductButton({
 
   async function deleteProduct() {
     const confirmed = window.confirm(
-      `¿Estás seguro de eliminar "${productName}" (${productCode})?
-
-Se eliminarán el producto, sus presentaciones, fotografías, videos y categorías.
-
-Los pedidos históricos no se modificarán.
-
-Esta acción no se puede deshacer.`
+      "¿Eliminar " + productName + " (" + productCode + ")?\n\n" +
+      "Se eliminarán sus presentaciones, fotografías, videos y categorías.\n" +
+      "Los pedidos históricos no se modificarán."
     );
 
     if (!confirmed) return;
@@ -41,17 +37,40 @@ Esta acción no se puede deshacer.`
         body: JSON.stringify({ productCode }),
       });
 
-      const result = await response.json().catch(() => null);
+      const rawResponse = await response.text();
+
+      let result: {
+        error?: string;
+        warning?: string | null;
+        success?: boolean;
+      } | null = null;
+
+      try {
+        result = rawResponse ? JSON.parse(rawResponse) : null;
+      } catch {
+        result = null;
+      }
 
       if (!response.ok) {
+        const detail =
+          result?.error ||
+          rawResponse ||
+          "La API no devolvió detalles.";
+
         throw new Error(
-          result?.error || "No fue posible eliminar el producto."
+          "Error HTTP " + response.status + ": " + detail
+        );
+      }
+
+      if (!result || !result.success) {
+        throw new Error(
+          "La API respondió, pero no confirmó la eliminación."
         );
       }
 
       window.alert(
-        result?.warning ||
-          `El producto ${productCode} se eliminó correctamente.`
+        result.warning ||
+        "La presentación " + productCode + " se eliminó correctamente."
       );
 
       router.refresh();
@@ -59,7 +78,7 @@ Esta acción no se puede deshacer.`
       setError(
         err instanceof Error
           ? err.message
-          : "Ocurrió un error al eliminar el producto."
+          : "Ocurrió un error desconocido."
       );
     } finally {
       setLoading(false);
@@ -78,7 +97,7 @@ Esta acción no se puede deshacer.`
       </button>
 
       {error && (
-        <p className="mt-2 text-xs text-red-600">
+        <p className="mt-2 rounded-lg bg-red-50 p-3 text-xs text-red-700 break-words">
           {error}
         </p>
       )}
