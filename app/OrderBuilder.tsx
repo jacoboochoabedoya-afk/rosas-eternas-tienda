@@ -262,6 +262,14 @@ export default function OrderBuilder({
   // CANTIDAD DE PRODUCTOS EN EL CARRITO
   const cartCount = cart.length;
 
+  // IR DIRECTAMENTE AL CARRITO
+  function scrollToCart() {
+    document.getElementById("mi-carrito")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
   // SELECCIONAR COMPROBANTE
   function selectPaymentProof(file: File | null) {
     setError("");
@@ -1490,7 +1498,7 @@ export default function OrderBuilder({
                   <strong className="text-[#9d6475]">
                     {formatCOP(balanceAmount)}
                   </strong>
-                </div>
+                  </div>
               </div>
 
               {/* INFORMACIÓN DE PAGO NEQUI */}
@@ -2052,6 +2060,22 @@ export default function OrderBuilder({
             </div>
           </div>
         </div>
+      )}
+
+      {/* BOTÓN FLOTANTE PARA IR AL CARRITO */}
+      {step === 1 && !success && (
+        <button
+          type="button"
+          onClick={scrollToCart}
+          aria-label={`Ir a mi carrito. ${cartCount} productos`}
+          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[#a96f80] px-4 py-3 text-sm font-semibold text-white shadow-xl transition hover:bg-[#8d5969] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a96f80] sm:bottom-6 sm:right-6 sm:px-5"
+        >
+          <span aria-hidden="true">🛒</span>
+          <span>Mi carrito</span>
+          <span className="min-w-6 rounded-full bg-white/20 px-2 py-0.5 text-center text-xs">
+            {cartCount}
+          </span>
+        </button>
       )}
     </section>
   );
