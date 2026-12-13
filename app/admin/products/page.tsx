@@ -8,6 +8,7 @@ import ProductMediaManager from "./ProductMediaManager";
 import ProductCategorySelector from "./ProductCategorySelector";
 import ProductEditor from "./ProductEditor";
 import DuplicateProductButton from "./DuplicateProductButton";
+import DeleteProductButton from "./DeleteProductButton";
 
 export const instant = false;
 
@@ -356,6 +357,14 @@ export default async function AdminProductsPage() {
                         <div className="mt-4">
                           <DuplicateProductButton
                             productCode={product.product_code}
+                          />
+                        </div>
+
+                        {/* BOTÓN ELIMINAR */}
+                        <div className="mt-2">
+                          <DeleteProductButton
+                            productCode={product.product_code}
+                            productName={product.name}
                           />
                         </div>
 
