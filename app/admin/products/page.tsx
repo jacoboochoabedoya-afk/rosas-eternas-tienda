@@ -1,55 +1,17 @@
-
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-import ProductMediaManager from "./ProductMediaManager";
-import ProductCategorySelector from "./ProductCategorySelector";
 import ProductEditor from "./ProductEditor";
-import DuplicateProductButton from "./DuplicateProductButton";
-import DeleteProductButton from "./DeleteProductButton";
+import ProductsCatalogClient, {
+  type AdminProduct,
+  type AdminProductAssignment,
+  type AdminProductCategory,
+  type AdminProductMedia,
+} from "./ProductsCatalogClient";
 
 export const instant = false;
-
-type Product = {
-  product_code: string;
-  name: string;
-  price: number | string;
-  category: string | null;
-  description: string | null;
-  image_url: string | null;
-  is_available: boolean;
-  sort_order: number;
-};
-
-type ProductMedia = {
-  product_code: string;
-  storage_path: string;
-  media_type: string;
-  description: string | null;
-  sort_order: number | null;
-  variant_id: string | null;
-};
-
-type ProductCategory = {
-  id: string;
-  name: string;
-};
-
-type ProductAssignment = {
-  product_code: string;
-  category_id: string;
-  sort_order: number;
-};
-
-function formatCOP(value: number | string) {
-  return new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0,
-  }).format(Number(value) || 0);
-}
 
 export default async function AdminProductsPage() {
   await connection();
@@ -99,7 +61,7 @@ export default async function AdminProductsPage() {
 
     supabase
       .from("store_categories")
-      .select("id, name")
+      .select("id, name, description, sort_order, is_active")
       .eq("category_type", "product")
       .order("sort_order", { ascending: true }),
 
@@ -129,41 +91,53 @@ export default async function AdminProductsPage() {
       assignmentsResult.error.message;
   }
 
-  const products = (productsResult.data ?? []) as Product[];
-  const mediaRows = (mediaResult.data ?? []) as ProductMedia[];
-  const categories = (categoriesResult.data ?? []) as ProductCategory[];
-  const assignments =
-    (assignmentsResult.data ?? []) as ProductAssignment[];
+  const products = (productsResult.data ?? []) as AdminProduct[];
+  const mediaRows = (mediaResult.data ?? []) as AdminProductMedia[];
+  const categories = (categoriesResult.data ?? []) as AdminProductCategory[];
+  const assignments = (assignmentsResult.data ?? []) as AdminProductAssignment[];
 
-  // AGRUPAR GALERÍAS
-  const mediaByProduct = new Map<string, ProductMedia[]>();
+  // AGRUPAR GALERÍAS EN OBJETO SERIALIZABLE
+  const mediaByProduct: Record<string, AdminProductMedia[]> = {};
 
   for (const item of mediaRows) {
-    const current =
-      mediaByProduct.get(item.product_code) ?? [];
-
-    current.push(item);
-    mediaByProduct.set(item.product_code, current);
+    if (!mediaByProduct[item.product_code]) {
+      mediaByProduct[item.product_code] = [];
+    }
+    mediaByProduct[item.product_code].push(item);
   }
 
-  // ORGANIZAR CATEGORÍAS
-  const assignmentByProduct = new Map(
-    assignments.map((item) => [
-      item.product_code,
-      item,
-    ])
-  );
+  // ORGANIZAR ASIGNACIONES EN OBJETO SERIALIZABLE
+  const assignmentsByProduct: Record<string, AdminProductAssignment> = {};
 
-  const categoryById = new Map(
-    categories.map((item) => [
-      item.id,
-      item.name,
-    ])
-  );
+  for (const item of assignments) {
+    assignmentsByProduct[item.product_code] = item;
+  }
 
-  const assignedCount = products.filter((product) =>
-    assignmentByProduct.has(product.product_code)
-  ).length;
+  const validCategoryIds = new Set(categories.map((category) => category.id));
+
+  // CALCULAR URL PÚBLICA DE PORTADA POR PRODUCTO EN EL SERVIDOR
+  const coverUrlByProduct: Record<string, string> = {};
+
+  for (const product of products) {
+    const productMedia = mediaByProduct[product.product_code] ?? [];
+    const generalCover = productMedia.find(
+      (item) => item.media_type === "image" && item.variant_id === null
+    );
+
+    const storageImage = generalCover
+      ? supabase.storage
+          .from("product-media")
+          .getPublicUrl(generalCover.storage_path).data.publicUrl
+      : "";
+
+    coverUrlByProduct[product.product_code] =
+      storageImage || product.image_url || "";
+  }
+
+  const assignedCount = products.filter((product) => {
+    const assignment = assignmentsByProduct[product.product_code];
+    return Boolean(assignment && validCategoryIds.has(assignment.category_id));
+  }).length;
 
   const availableCount = products.filter(
     (product) => product.is_available
@@ -217,7 +191,7 @@ export default async function AdminProductsPage() {
         ) : (
           <>
             {/* RESUMEN */}
-            <div className="mb-6 grid gap-4 sm:grid-cols-3">
+            <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-pink-100 bg-white p-5 shadow-sm">
                 <p className="text-sm text-gray-600">
                   Productos registrados
@@ -240,6 +214,16 @@ export default async function AdminProductsPage() {
 
               <div className="rounded-xl border border-pink-100 bg-white p-5 shadow-sm">
                 <p className="text-sm text-gray-600">
+                  Categorías de productos
+                </p>
+
+                <p className="mt-1 text-3xl font-bold text-pink-700">
+                  {categories.length}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-pink-100 bg-white p-5 shadow-sm">
+                <p className="text-sm text-gray-600">
                   Productos organizados
                 </p>
 
@@ -252,151 +236,23 @@ export default async function AdminProductsPage() {
             {/* INFORMACIÓN DE DUPLICACIÓN */}
             <div className="mb-6 rounded-xl border border-pink-100 bg-pink-50 p-4 text-sm leading-6 text-pink-900">
               <strong>Duplicar productos:</strong>{" "}
-              crea una copia independiente para publicar otro diseño
-              sin modificar el producto original.
+              crea una copia independiente con un nuevo código y el texto{" "}
+              <strong>(copia)</strong> en el nombre, conservando su categoría
+              para que puedas distinguirla fácilmente del original sin
+              modificarlo.
             </div>
 
             {/* CREAR PRODUCTO */}
             <ProductEditor product={null} />
 
-            {products.length === 0 ? (
-              <div className="rounded-xl bg-white p-8 text-center text-gray-600">
-                No se encontraron productos en Supabase.
-              </div>
-            ) : (
-              <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
-
-                {products.map((product) => {
-                  const productMedia =
-                    mediaByProduct.get(product.product_code) ?? [];
-
-                  const assignment =
-                    assignmentByProduct.get(product.product_code);
-
-                  const assignedCategory = assignment
-                    ? categoryById.get(assignment.category_id)
-                    : null;
-
-                  const generalCover = productMedia.find(
-                    (item) =>
-                      item.media_type === "image" &&
-                      item.variant_id === null
-                  );
-
-                  const storageImage = generalCover
-                    ? supabase.storage
-                        .from("product-media")
-                        .getPublicUrl(generalCover.storage_path)
-                        .data.publicUrl
-                    : "";
-
-                  const imageUrl =
-                    storageImage || product.image_url || "";
-
-                  return (
-                    <article
-                      key={product.product_code}
-                      className="overflow-hidden rounded-2xl border border-pink-100 bg-white shadow-sm"
-                    >
-                      {/* PORTADA */}
-                      <div className="flex h-64 items-center justify-center overflow-hidden bg-pink-50">
-                        {imageUrl.startsWith("http") ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={imageUrl}
-                            alt={product.name}
-                            className="h-full w-full object-contain p-2"
-                          />
-                        ) : (
-                          <span className="text-7xl">🌹</span>
-                        )}
-                      </div>
-
-                      <div className="p-5">
-
-                        {/* INFORMACIÓN */}
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-pink-600">
-                            {product.product_code}
-                          </span>
-
-                          <span
-                            className={`rounded-full px-3 py-1 text-xs font-medium ${
-                              product.is_available
-                                ? "bg-green-100 text-green-700"
-                                : "bg-gray-100 text-gray-700"
-                            }`}
-                          >
-                            {product.is_available
-                              ? "Disponible"
-                              : "Desactivado"}
-                          </span>
-                        </div>
-
-                        <h2 className="mt-3 text-lg font-semibold text-gray-900">
-                          {product.name}
-                        </h2>
-
-                        <p className="mt-1 text-xl font-bold text-pink-700">
-                          {formatCOP(product.price)}
-                        </p>
-
-                        <p className="mt-2 text-xs text-gray-600">
-                          {assignedCategory
-                            ? `Categoría: ${assignedCategory}`
-                            : "Este producto todavía no tiene categoría asignada."}
-                        </p>
-
-                        {product.description && (
-                          <p className="mt-3 text-sm leading-6 text-gray-600">
-                            {product.description}
-                          </p>
-                        )}
-
-                        {/* BOTÓN DUPLICAR */}
-                        <div className="mt-4">
-                          <DuplicateProductButton
-                            productCode={product.product_code}
-                          />
-                        </div>
-
-                        {/* BOTÓN ELIMINAR */}
-                        <div className="mt-2">
-                          <DeleteProductButton
-                            productCode={product.product_code}
-                            productName={product.name}
-                          />
-                        </div>
-
-                        {/* EDITAR PRODUCTO */}
-                        <ProductEditor product={product} />
-
-                        {/* CATEGORÍA */}
-                        <ProductCategorySelector
-                          key={`${product.product_code}-category`}
-                          productCode={product.product_code}
-                          categories={categories}
-                          initialCategoryId={
-                            assignment?.category_id ?? null
-                          }
-                          initialSortOrder={
-                            assignment?.sort_order ??
-                            Math.max(1, product.sort_order)
-                          }
-                        />
-
-                        {/* GALERÍA GENERAL */}
-                        <ProductMediaManager
-                          key={`${product.product_code}-general`}
-                          productCode={product.product_code}
-                          media={productMedia}
-                        />
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
+            {/* CATÁLOGO ORGANIZADO POR CATEGORÍAS */}
+            <ProductsCatalogClient
+              products={products}
+              categories={categories}
+              assignmentsByProduct={assignmentsByProduct}
+              mediaByProduct={mediaByProduct}
+              coverUrlByProduct={coverUrlByProduct}
+            />
           </>
         )}
       </div>

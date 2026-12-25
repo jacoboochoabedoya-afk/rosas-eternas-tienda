@@ -1,22 +1,35 @@
-
 "use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-type Props = {
-  productCode: string;
+export type DuplicateProductResult = {
+  originalCode: string;
+  originalName: string;
+  newCode: string;
+  newName: string;
 };
 
-export default function DuplicateProductButton({ productCode }: Props) {
+type Props = {
+  productCode: string;
+  productName: string;
+  onDuplicated?: (result: DuplicateProductResult) => void;
+};
+
+export default function DuplicateProductButton({
+  productCode,
+  productName,
+  onDuplicated,
+}: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [lastDuplicate, setLastDuplicate] =
+    useState<DuplicateProductResult | null>(null);
   const [error, setError] = useState("");
 
   async function duplicateProduct() {
     setLoading(true);
-    setMessage("");
+    setLastDuplicate(null);
     setError("");
 
     try {
@@ -30,13 +43,21 @@ export default function DuplicateProductButton({ productCode }: Props) {
 
       const result = await response.json().catch(() => null);
 
-      if (!response.ok) {
+      if (!response.ok || !result?.product_code) {
         throw new Error(
           result?.error || "No fue posible duplicar el producto."
         );
       }
 
-      setMessage("Producto duplicado correctamente.");
+      const duplicateInfo: DuplicateProductResult = {
+        originalCode: result.original_code || productCode,
+        originalName: result.original_name || productName,
+        newCode: result.product_code,
+        newName: result.name || `${productName} (copia)`,
+      };
+
+      setLastDuplicate(duplicateInfo);
+      onDuplicated?.(duplicateInfo);
       router.refresh();
     } catch (err) {
       setError(
@@ -57,15 +78,28 @@ export default function DuplicateProductButton({ productCode }: Props) {
         disabled={loading}
         className="w-full rounded-lg border border-pink-300 bg-pink-50 px-4 py-2.5 text-sm font-semibold text-pink-700 transition hover:bg-pink-100 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {loading ? "Duplicando..." : "Duplicar"}
+        {loading ? "Duplicando..." : "Duplicar producto"}
       </button>
 
-      {message && (
-        <p className="mt-2 text-xs text-green-700">{message}</p>
+      {lastDuplicate && (
+        <div
+          role="status"
+          className="mt-2 rounded-lg border border-green-200 bg-green-50 p-2.5 text-xs leading-5 text-green-800"
+        >
+          <p className="font-semibold">
+            Copia creada correctamente ({lastDuplicate.newCode})
+          </p>
+          <p className="mt-0.5 break-words">
+            Original:{" "}
+            <span className="font-medium">{lastDuplicate.originalCode}</span>{" "}
+            → Copia:{" "}
+            <span className="font-medium">{lastDuplicate.newName}</span>
+          </p>
+        </div>
       )}
 
       {error && (
-        <p className="mt-2 text-xs text-red-600">{error}</p>
+        <p className="mt-2 text-xs text-red-600 break-words">{error}</p>
       )}
     </div>
   );

@@ -160,11 +160,15 @@ export async function POST(request: Request) {
     const nextSortOrder =
       Number(lastProductResult.data?.sort_order ?? 0) + 1;
 
+    const cleanOriginalName =
+      original.name.replace(/\s*\(copia\)$/i, "").trim() || original.name;
+    const copyName = `${cleanOriginalName} (copia)`;
+
     const { error: insertProductError } = await supabase
       .from("store_products")
       .insert({
         product_code: newProductCode,
-        name: original.name,
+        name: copyName,
         price: original.price,
         category: original.category,
         description: original.description,
@@ -259,6 +263,9 @@ export async function POST(request: Request) {
     return Response.json({
       success: true,
       product_code: newProductCode,
+      name: copyName,
+      original_code: original.product_code,
+      original_name: original.name,
     });
   } catch (error) {
     await rollback();
