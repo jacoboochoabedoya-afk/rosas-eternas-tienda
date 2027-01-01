@@ -654,10 +654,7 @@ export default function Home() {
             ROSAS ETERNAS
             <span className="block text-[9px] tracking-[0.35em] text-[#b99b83]">DETALLES QUE PERDURAN</span>
           </a>
-          <div className="flex items-center gap-2">
-            <a href="#realizar-pedido" className="rounded-full border border-[#bd8997] px-4 py-2 text-sm text-[#9d6475]">Ver catálogo</a>
-            <a href="/admin/login" className="rounded-full bg-[#a96f80] px-4 py-2 text-sm text-white">Administración</a>
-          </div>
+          <a href="#realizar-pedido" className="rounded-full border border-[#bd8997] px-4 py-2 text-sm text-[#9d6475]">Ver catálogo</a>
         </div>
       </header>
 
@@ -689,6 +686,7 @@ export default function Home() {
         <p className="mt-3 text-sm text-[#ead8dc]">Detalles artesanales hechos en Manizales, Colombia.</p>
         <a href="https://www.instagram.com/la_rosa_eterna_mzl/" target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm text-white underline underline-offset-4">@la_rosa_eterna_mzl · Escríbenos por Instagram</a>
         <p className="mt-6 text-xs tracking-wider text-[#d7b9c1]">© 2027 ROSAS ETERNAS. TODOS LOS DERECHOS RESERVADOS.</p>
+        <a href="/admin/login" className="mt-5 inline-block text-[10px] text-[#b99da4] opacity-60 hover:opacity-100">Acceso administrativo</a>
       </footer>
     </main>
   );
