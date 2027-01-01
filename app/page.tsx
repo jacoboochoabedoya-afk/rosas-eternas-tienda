@@ -643,7 +643,7 @@ const addons = [
 
 // Las tarifas de domicilio se confirmarán por Instagram mientras recuperamos
 // la configuración anterior. No se cobra un valor estimado en esta etapa.
-const deliveryRates = [];
+const deliveryRates: { neighborhood: string; commune: string | null; delivery_fee: number; requires_quote: boolean }[] = [];
 
 export default function Home() {
   return (
