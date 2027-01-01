@@ -65,7 +65,7 @@ export default function ProductGallery({
             autoPlay
             muted
             playsInline
-            preload="metadata"
+            preload="none"
             className="h-full w-full bg-black object-contain"
           />
         ) : (
@@ -73,6 +73,8 @@ export default function ProductGallery({
             key={activeItem.url}
             src={activeItem.url}
             alt={activeItem.description || productName}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-contain p-2"
           />
         )}
@@ -100,6 +102,8 @@ export default function ProductGallery({
                 <img
                   src={item.url}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               )}
