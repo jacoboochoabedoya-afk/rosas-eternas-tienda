@@ -562,7 +562,7 @@ export default function OrderBuilder({
     ].join("\n");
 
     setLoading(true);
-    const instagramWindow = window.open(
+    window.open(
       "https://www.instagram.com/la_rosa_eterna_mzl/",
       "_blank",
       "noopener,noreferrer"
