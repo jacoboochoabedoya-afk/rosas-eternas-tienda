@@ -48,6 +48,8 @@ export default function AddonGallery({
           key={activePhoto.url}
           src={activePhoto.url}
           alt={activePhoto.description || addonName}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full object-contain p-2"
         />
       </div>
@@ -69,6 +71,8 @@ export default function AddonGallery({
               <img
                 src={photo.url}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
             </button>
