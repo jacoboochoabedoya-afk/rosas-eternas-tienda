@@ -571,14 +571,9 @@ export default function OrderBuilder({
     try {
       await navigator.clipboard.writeText(message);
       setError("El resumen de tu pedido se copió. Pégalo en el chat de Instagram que acabamos de abrir y envía también allí las fotografías o archivos.");
-      if (!instagramWindow) {
-        window.location.href = "https://www.instagram.com/la_rosa_eterna_mzl/";
-      }
+      window.alert("¡Listo! El resumen de tu pedido se copió. Pégalo en el chat de Instagram que se abrió. Envía también allí las fotografías o archivos que correspondan.");
     } catch {
-      window.alert("Instagram se abrirá ahora. No se pudo copiar automáticamente el resumen; vuelve a la tienda y copia los datos de tu pedido manualmente.");
-      if (!instagramWindow) {
-        window.location.href = "https://www.instagram.com/la_rosa_eterna_mzl/";
-      }
+      window.prompt("Instagram se abrió. Copia este resumen y pégalo en el chat:", message);
     } finally {
       setLoading(false);
     }
