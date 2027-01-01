@@ -654,7 +654,10 @@ export default function Home() {
             ROSAS ETERNAS
             <span className="block text-[9px] tracking-[0.35em] text-[#b99b83]">DETALLES QUE PERDURAN</span>
           </a>
-          <a href="#realizar-pedido" className="rounded-full border border-[#bd8997] px-4 py-2 text-sm text-[#9d6475]">Ver catálogo</a>
+          <div className="flex items-center gap-2">
+            <a href="#realizar-pedido" className="rounded-full border border-[#bd8997] px-4 py-2 text-sm text-[#9d6475]">Ver catálogo</a>
+            <a href="/admin/login" className="rounded-full bg-[#a96f80] px-4 py-2 text-sm text-white">Administración</a>
+          </div>
         </div>
       </header>
 
