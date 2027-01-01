@@ -515,7 +515,7 @@ export default function OrderBuilder({
     }, 50);
   }
 
-  // ENVIAR PEDIDO
+  // ENVIAR PEDIDO POR INSTAGRAM, SIN DEPENDER DE SUPABASE
   async function handleSubmit() {
     setError("");
 
@@ -525,128 +525,60 @@ export default function OrderBuilder({
       return;
     }
 
-    // EL COMPROBANTE ES OBLIGATORIO
-    if (!paymentProof) {
-      setError(
-        "Debes adjuntar el comprobante de pago para confirmar tu pedido."
-      );
-
-      document.getElementById("comprobante-pago")?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-
-      return;
-    }
-
-    if (
-      !ALLOWED_PAYMENT_PROOF_TYPES.includes(paymentProof.type) ||
-      paymentProof.size > MAX_PAYMENT_PROOF_SIZE
-    ) {
-      setError(
-        "El comprobante debe ser una imagen o PDF de máximo 10 MB."
-      );
-      return;
-    }
-
-    if (
-      deliveryMethod === "delivery" &&
-      (!selectedRate || selectedRate.requires_quote)
-    ) {
-      setError(
-        "La tarifa del domicilio debe estar configurada antes de confirmar."
-      );
-      setStep(2);
-      return;
-    }
-
-    const orderItems: RequestOrderItem[] = [];
-
-    for (const product of cart) {
-      orderItems.push({
-        lineId: product.lineId,
-        type: "product",
-        code: product.code,
-        quantity: 1,
-        customizationMode: product.customizationMode,
-        requestedColors: product.requestedColors,
-        files: [],
-      });
-
-      for (const addon of product.addons) {
-        orderItems.push({
-          lineId: addon.lineId,
-          type: "addon",
-          code: addon.code,
-          quantity: addon.quantity,
-          customText: addon.customText,
-          parentLineId: product.lineId,
-          files: addon.files,
-        });
+    const itemLines = cart.flatMap((product) => {
+      const lines = [
+        `• ${product.name} (${product.code}) — ${formatCOP(product.unitPrice)}`,
+      ];
+      if (product.customizationMode === "custom" && product.requestedColors.trim()) {
+        lines.push(`  Colores solicitados: ${product.requestedColors.trim()}`);
       }
-    }
+      for (const addon of product.addons) {
+        lines.push(`  + ${addon.name} x${addon.quantity} — ${formatCOP(addon.unitPrice * addon.quantity)}`);
+        if (addon.customText.trim()) lines.push(`    Texto: ${addon.customText.trim()}`);
+        if (addon.files.length) lines.push(`    Archivos por enviar por Instagram: ${addon.files.map((file) => file.name).join(", ")}`);
+      }
+      return lines;
+    });
 
-    const photoCount = orderItems.reduce(
-      (sum, item) => sum + item.files.length,
-      0
-    );
-
-    if (photoCount > 15) {
-      setError("El pedido supera el límite de 15 fotografías adjuntas.");
-      return;
-    }
+    const message = [
+      "¡Hola! Quiero realizar este pedido desde la tienda virtual de Rosas Eternas 🌹",
+      "",
+      "PRODUCTOS:",
+      ...itemLines,
+      "",
+      `Subtotal: ${formatCOP(subtotal)}`,
+      `Entrega: ${deliveryMethod === "pickup" ? "Recoger el pedido (sin costo de domicilio)" : "Domicilio por cotizar"}`,
+      `Total provisional: ${deliveryMethod === "pickup" ? formatCOP(subtotal) : "Pendiente de confirmar domicilio"}`,
+      "",
+      "DATOS DEL CLIENTE:",
+      `Nombre: ${customerName.trim()}`,
+      `Teléfono: ${customerPhone.trim()}`,
+      `Modalidad: ${deliveryMethod === "pickup" ? "Recoger" : "Domicilio"}`,
+      ...(deliveryMethod === "delivery" ? [`Barrio: ${deliveryNeighborhood}`, `Dirección: ${deliveryAddress.trim()}`] : []),
+      `Fecha solicitada: ${requestedDeliveryDate || "Por coordinar"}`,
+      ...(customerNotes.trim() ? [`Indicaciones: ${customerNotes.trim()}`] : []),
+      "",
+      "Por favor confirmen disponibilidad, domicilio y forma de pago. Enviaré por este chat las fotografías y/o comprobantes que correspondan.",
+    ].join("\n");
 
     setLoading(true);
+    const instagramWindow = window.open(
+      "https://www.instagram.com/la_rosa_eterna_mzl/",
+      "_blank",
+      "noopener,noreferrer"
+    );
 
     try {
-      const formData = new FormData();
-
-      formData.append("customerName", customerName.trim());
-      formData.append("customerPhone", customerPhone.trim());
-      formData.append("deliveryMethod", deliveryMethod);
-      formData.append("deliveryNeighborhood", deliveryNeighborhood);
-      formData.append("deliveryAddress", deliveryAddress.trim());
-      formData.append("requestedDeliveryDate", requestedDeliveryDate);
-      formData.append("customerNotes", customerNotes.trim());
-
-      formData.append(
-        "items",
-        JSON.stringify(
-          orderItems.map(({ files, ...item }) => item)
-        )
-      );
-
-      orderItems.forEach((item, index) => {
-        item.files.forEach((file) => {
-          formData.append(`itemFiles_${index}`, file);
-        });
-      });
-
-      // ENVIAR COMPROBANTE OBLIGATORIAMENTE
-      formData.append("paymentProof", paymentProof);
-
-      const response = await fetch("/api/orders", {
-        method: "POST",
-        body: formData,
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "No se pudo enviar el pedido."
-        );
+      await navigator.clipboard.writeText(message);
+      setError("El resumen de tu pedido se copió. Pégalo en el chat de Instagram que acabamos de abrir y envía también allí las fotografías o archivos.");
+      if (!instagramWindow) {
+        window.location.href = "https://www.instagram.com/la_rosa_eterna_mzl/";
       }
-
-      setSuccess(result as OrderResult);
-      setCart([]);
-      setPaymentProof(null);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Ocurrió un error al enviar el pedido."
-      );
+    } catch {
+      window.alert("Instagram se abrirá ahora. No se pudo copiar automáticamente el resumen; vuelve a la tienda y copia los datos de tu pedido manualmente.");
+      if (!instagramWindow) {
+        window.location.href = "https://www.instagram.com/la_rosa_eterna_mzl/";
+      }
     } finally {
       setLoading(false);
     }
@@ -1501,110 +1433,18 @@ export default function OrderBuilder({
                   </div>
               </div>
 
-              {/* INFORMACIÓN DE PAGO NEQUI */}
               <div className="mt-6 rounded-xl border border-[#e7cfd5] bg-[#fff8f8] p-4 sm:p-5">
                 <h3 className="text-lg font-semibold text-[#76525d]">
-                  ¿Dónde realizar el pago?
+                  Confirma tu pedido por Instagram
                 </h3>
-
                 <p className="mt-2 text-sm leading-6 text-[#846e73]">
-                  Realiza la transferencia del anticipo utilizando
-                  los siguientes datos:
+                  Al continuar se abrirá nuestro Instagram y se copiará el resumen de tu pedido. Pégalo en el chat para confirmar disponibilidad, domicilio y forma de pago. No realices transferencias hasta recibir la confirmación de Rosas Eternas.
                 </p>
-
-                <div className="mt-4 rounded-xl bg-white p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#ad7887]">
-                    Medio de pago
-                  </p>
-
-                  <p className="mt-1 text-xl font-bold text-[#76525d]">
-                    Nequi
-                  </p>
-
-                  <div className="mt-4 border-t border-[#f0e3e4] pt-3">
-                    <p className="text-xs text-gray-500">
-                      Número de Nequi
-                    </p>
-
-                    <p className="mt-1 text-2xl font-bold tracking-wide text-[#9d6475]">
-                      322 816 3287
-                    </p>
-                  </div>
-
-                  <div className="mt-4 border-t border-[#f0e3e4] pt-3">
-                    <p className="text-xs text-gray-500">
-                      Titular de la cuenta
-                    </p>
-
-                    <p className="mt-1 font-semibold text-[#76525d]">
-                      Jacobo Ochoa
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4 rounded-xl bg-white p-4">
-                  <p className="text-sm font-medium text-[#76525d]">
-                    Valor exacto del anticipo (50 %)
-                  </p>
-
-                  <p className="mt-2 text-2xl font-bold text-[#9d6475]">
-                    {formatCOP(depositAmount)}
-                  </p>
-
-                  <p className="mt-2 text-xs leading-5 text-[#846e73]">
-                    El anticipo corresponde al 50 % de los productos
-                    y adicionales. El domicilio se incluye en el saldo
-                    restante.
-                  </p>
-                </div>
-
-                <p className="mt-4 text-xs leading-5 text-[#846e73]">
-                  Antes de transferir, verifica que el número y el
-                  titular coincidan. Adjunta el comprobante después
-                  de realizar el pago.
+                <p className="mt-3 text-sm font-semibold text-[#9d6475]">
+                  @la_rosa_eterna_mzl
                 </p>
               </div>
 
-              {/* COMPROBANTE DE PAGO OBLIGATORIO */}
-              <div
-                id="comprobante-pago"
-                className="mt-6 rounded-xl border border-[#e7cfd5] bg-[#fff8f8] p-4 sm:p-5"
-              >
-                <label className="block text-sm font-semibold text-[#76525d]">
-                  Adjunta tu comprobante de pago
-
-                  <span className="ml-2 text-red-600">
-                    (Obligatorio)
-                  </span>
-
-                  <p className="mt-2 text-xs font-normal leading-5 text-[#846e73]">
-                    Después de realizar la transferencia, adjunta
-                    una imagen o un archivo PDF de máximo 10 MB.
-                  </p>
-
-                  <input
-                    type="file"
-                    required
-                    accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
-                    onChange={(event) =>
-                      selectPaymentProof(event.target.files?.[0] ?? null)
-                    }
-                    className="mt-3 block w-full rounded-lg border border-[#e7cfd5] bg-white p-3 text-sm"
-                  />
-
-                  {paymentProof && (
-                    <span className="mt-3 flex items-center gap-2 rounded-lg bg-green-50 p-3 text-xs font-medium text-green-800">
-                      ✓ Comprobante seleccionado: {paymentProof.name}
-                    </span>
-                  )}
-                </label>
-
-                {!paymentProof && (
-                  <p className="mt-3 text-xs font-medium text-red-600">
-                    Debes adjuntar el comprobante antes de confirmar tu pedido.
-                  </p>
-                )}
-              </div>
             </section>
 
             {error && (
@@ -1630,16 +1470,15 @@ export default function OrderBuilder({
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={loading || !paymentProof}
+                disabled={loading}
                 className="rounded-full bg-[#a96f80] px-7 py-4 font-semibold text-white transition hover:bg-[#8d5969] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {loading ? "Enviando pedido..." : "Confirmar pedido"}
+                {loading ? "Abriendo Instagram..." : "Enviar pedido por Instagram"}
               </button>
             </div>
 
             <p className="mt-4 text-center text-xs text-[#947e83]">
-              Verificaremos nuevamente los precios y la tarifa del domicilio
-              antes de confirmar.
+              Los precios del catálogo son orientativos hasta confirmar disponibilidad y domicilio por Instagram.
             </p>
           </section>
         )}
