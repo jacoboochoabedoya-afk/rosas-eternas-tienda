@@ -685,7 +685,7 @@ export default function Home() {
         <h2 className="text-xl font-semibold tracking-widest">ROSAS ETERNAS</h2>
         <p className="mt-3 text-sm text-[#ead8dc]">Detalles artesanales hechos en Manizales, Colombia.</p>
         <a href="https://www.instagram.com/la_rosa_eterna_mzl/" target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm text-white underline underline-offset-4">@la_rosa_eterna_mzl · Escríbenos por Instagram</a>
-        <p className="mt-6 text-xs tracking-wider text-[#d7b9c1]">© {new Date().getFullYear()} ROSAS ETERNAS. TODOS LOS DERECHOS RESERVADOS.</p>
+        <p className="mt-6 text-xs tracking-wider text-[#d7b9c1]">© 2027 ROSAS ETERNAS. TODOS LOS DERECHOS RESERVADOS.</p>
       </footer>
     </main>
   );
