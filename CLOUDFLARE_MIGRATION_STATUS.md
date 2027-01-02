@@ -9,15 +9,17 @@ Actualizado: 2027-01-02
 - 12 adicionales importados a `store_addons`.
 - Conteo comprobado en D1: 34 productos, 12 adicionales, 0 pedidos.
 - Worker `rosas-eternas-api` desplegado y con binding D1 `DB`.
-- Ruta pública de solo lectura implementada: `GET /api/catalog`.
-- Ruta de salud implementada: `GET /health`.
+- Ruta pública de catálogo: `GET /api/catalog`; ruta de salud: `GET /health`.
+- Portal administrativo independiente desplegado en `/admin` y `/admin/login`.
+- Sesiones de administrador firmadas, cookie HttpOnly/Secure/SameSite=Strict y validación de origen.
+- CRUD de productos y adicionales en D1; la acción de ocultar conserva los registros en vez de borrarlos.
+- Cuenta inicial de administrador creada en D1; la contraseña no se guarda en texto plano.
 - `workers.dev` habilitado para el Worker.
 - Migraciones SQL guardadas en `migrations/`.
 
 ## Pendiente antes de sustituir el sitio actual
-- Probar desde navegador las rutas públicas del Worker.
-- Rehacer autenticación del administrador sin Supabase.
-- Rehacer CRUD de productos, adicionales, categorías y tarifas en D1.
+- Verificar desde un navegador real el inicio de sesión y operaciones del portal; la herramienta de navegación no pudo abrir el dominio workers.dev.
+- Añadir gestión de categorías y tarifas de domicilio al portal.
 - Definir almacenamiento persistente para fotos/videos de productos y archivos de pedidos. R2 no está habilitado; no usar D1 como sustituto improvisado para archivos grandes.
 - Migrar flujo de pedidos, comprobantes, adjuntos y notificaciones.
 - Migrar consulta de estado, papelera e historial.
