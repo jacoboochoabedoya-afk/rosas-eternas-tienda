@@ -52,7 +52,7 @@ export default {
           env.DB.prepare("SELECT product_code AS code,name,price,description,category,category_slug AS categorySlug,is_available AS available,sort_order AS sortOrder,allow_customization AS allowCustomization FROM store_products WHERE is_available=1 ORDER BY sort_order,product_code").all(),
           env.DB.prepare("SELECT addon_code AS code,name,price,description,is_available AS available,min_quantity AS min,max_quantity AS max,requires_file AS requiresFile,allows_file AS allowsFile,allows_custom_text AS customText,sort_order AS sortOrder FROM store_addons WHERE is_available=1 ORDER BY sort_order,addon_code").all()
         ]);
-        return json({ products: p.results, addons: a.results, counts: { products: p.results.length, addons: a.results.length } }, 200, { "cache-control": "public, max-age=60" });
+        return json({ products: p.results, addons: a.results, counts: { products: p.results.length, addons: a.results.length } }, 200, { "cache-control": "public, max-age=60", "access-control-allow-origin": "*" });
       } catch { return json({ error: "Database unavailable" }, 503); }
     }
     if (path === "/admin/login" && method === "GET") return html(loginPage);
