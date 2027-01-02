@@ -649,6 +649,7 @@ const deliveryRates: { neighborhood: string; commune: string | null; delivery_fe
 export default function Home() {
   const [catalogProducts, setCatalogProducts] = useState<(typeof initialProducts)[number][]>(initialProducts as (typeof initialProducts)[number][]);
   const [catalogAddons, setCatalogAddons] = useState<(typeof initialAddons)[number][]>(initialAddons as (typeof initialAddons)[number][]);
+  const [catalogDeliveryRates, setCatalogDeliveryRates] = useState(deliveryRates);
 
   useEffect(() => {
     let active = true;
@@ -671,6 +672,10 @@ export default function Home() {
           image: "",
           media: [],
           order: addon.sortOrder ?? 0,
+        })));
+        setCatalogDeliveryRates((data.deliveryRates ?? []).map((rate: any) => ({
+          ...rate,
+          requires_quote: Boolean(rate.requires_quote),
         })));
       })
       .catch(() => {
@@ -712,7 +717,7 @@ export default function Home() {
         </div>
       </section>
 
-      <OrderBuilder products={catalogProducts as any} addons={catalogAddons as any} deliveryRates={deliveryRates} />
+      <OrderBuilder products={catalogProducts as any} addons={catalogAddons as any} deliveryRates={catalogDeliveryRates} />
 
       <footer className="bg-[#674852] px-6 py-12 text-center text-white">
         <h2 className="text-xl font-semibold tracking-widest">ROSAS ETERNAS</h2>
