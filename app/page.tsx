@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import OrderBuilder from "./OrderBuilder";
 
-const products = [
+const initialProducts = [
   {
     "code": "ROS001",
     "name": "Rosa individual",
@@ -446,7 +447,7 @@ const products = [
     "media": []
   }
 ] as const;
-const addons = [
+const initialAddons = [
   {
     "code": "AD001",
     "name": "Corona pequeña",
@@ -646,6 +647,38 @@ const addons = [
 const deliveryRates: { neighborhood: string; commune: string | null; delivery_fee: number; requires_quote: boolean }[] = [];
 
 export default function Home() {
+  const [catalogProducts, setCatalogProducts] = useState<(typeof initialProducts)[number][]>(initialProducts as (typeof initialProducts)[number][]);
+  const [catalogAddons, setCatalogAddons] = useState<(typeof initialAddons)[number][]>(initialAddons as (typeof initialAddons)[number][]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("https://rosas-eternas-api.jacoboochoabedoya.workers.dev/api/catalog", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("No se pudo cargar el catálogo actualizado");
+        return response.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        setCatalogProducts((data.products ?? []).map((product: any) => ({
+          ...product,
+          image: "",
+          media: [],
+          order: product.sortOrder ?? 0,
+        })));
+        setCatalogAddons((data.addons ?? []).map((addon: any) => ({
+          ...addon,
+          type: "",
+          image: "",
+          media: [],
+          order: addon.sortOrder ?? 0,
+        })));
+      })
+      .catch(() => {
+        // Si el servicio no responde, se conserva el catálogo de respaldo.
+      });
+    return () => { active = false; };
+  }, []);
+
   return (
     <main className="min-h-screen bg-[#fffdfc] text-[#49383d]">
       <header className="sticky top-0 z-50 border-b border-[#f1e5e5] bg-[#fffdfc]/95 backdrop-blur">
@@ -679,7 +712,7 @@ export default function Home() {
         </div>
       </section>
 
-      <OrderBuilder products={products as any} addons={addons as any} deliveryRates={deliveryRates} />
+      <OrderBuilder products={catalogProducts as any} addons={catalogAddons as any} deliveryRates={deliveryRates} />
 
       <footer className="bg-[#674852] px-6 py-12 text-center text-white">
         <h2 className="text-xl font-semibold tracking-widest">ROSAS ETERNAS</h2>
