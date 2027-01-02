@@ -68,7 +68,7 @@ export default {
         const password = typeof body.password === "string" ? body.password : "";
         const a = encoder.encode(password), b = encoder.encode(env.ADMIN_PASSWORD);
         if (a.length !== b.length || !a.every((v, i) => v === b[i])) return json({ error: "Contraseña incorrecta" }, 401);
-        const payload = b64url(encoder.encode(JSON.stringify({ exp: Date.now() + 8 * 60 * 60 * 1000 })));
+        const payload = String(Date.now() + 8 * 60 * 60 * 1000);
         const sig = await sign(payload, env.SESSION_SECRET);
         return json({ ok: true }, 200, { "set-cookie": "re_admin=" + payload + "." + sig + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800" });
       } catch { return json({ error: "Solicitud inválida" }, 400); }
