@@ -100,14 +100,14 @@ export default {
         if (!name || !validPrice(price)) return json({ error: "Nombre o precio inválido" }, 400);
         if (isProduct) {
           const category = cleanText(body.category, 80), slug = category.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-          await env.DB.prepare("UPDATE store_products SET name=?,price=?,description=?,category=?,category_slug=?,is_available=?,sort_order=?,allow_customization=?,updated_at=CURRENT_TIMESTAMP WHERE product_code=?").bind(name, price, cleanText(body.description, 1000), category, slug, body.available === false ? 0 : 1, Number(body.sortOrder) || 0, body.custom === false ? 0 : 1, code).run();
+          await env.DB.prepare("UPDATE store_products SET name=?,price=?,description=?,category=?,category_slug=?,is_available=?,sort_order=?,allow_customization=?,updated_at=CURRENT_TIMESTAMP WHERE product_code=?").bind(name, price, cleanText(body.description, 1000), category, slug, body.available ? 1 : 0, Number(body.sortOrder) || 0, body.custom ? 1 : 0, code).run();
         } else {
-          await env.DB.prepare("UPDATE store_addons SET name=?,price=?,description=?,is_available=?,sort_order=?,min_quantity=?,max_quantity=?,allows_file=?,allows_custom_text=? WHERE addon_code=?").bind(name, price, cleanText(body.description, 1000), body.available === false ? 0 : 1, Number(body.sortOrder) || 0, Math.max(0, Number(body.min) || 1), Math.max(1, Number(body.max) || 50), body.allowsFile ? 1 : 0, body.customText ? 1 : 0, code).run();
+          await env.DB.prepare("UPDATE store_addons SET name=?,price=?,description=?,is_available=?,sort_order=?,min_quantity=?,max_quantity=?,allows_file=?,allows_custom_text=? WHERE addon_code=?").bind(name, price, cleanText(body.description, 1000), body.available ? 1 : 0, Number(body.sortOrder) || 0, Math.max(0, Number(body.min) || 1), Math.max(1, Number(body.max) || 50), body.allowsFile ? 1 : 0, body.customText ? 1 : 0, code).run();
         }
         return json({ ok: true });
       }
       if (code && method === "DELETE") {
-        await env.DB.prepare("DELETE FROM " + table + " WHERE " + codeCol + "=?").bind(code).run();
+        await env.DB.prepare("UPDATE " + table + " SET is_available=0 WHERE " + codeCol + "=?").bind(code).run();
         return json({ ok: true });
       }
       return json({ error: "Método no permitido" }, 405);
