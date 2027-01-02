@@ -12,7 +12,8 @@ Actualizado: 2027-01-02
 - Ruta pública de catálogo: `GET /api/catalog`; ruta de salud: `GET /health`.
 - Portal administrativo independiente desplegado en `/admin` y `/admin/login`.
 - Sesiones de administrador firmadas, cookie HttpOnly/Secure/SameSite=Strict y validación de origen.
-- CRUD de productos y adicionales en D1; la acción de ocultar conserva los registros en vez de borrarlos.
+- CRUD de productos y adicionales en D1; categorías y tarifas de domicilio también se pueden crear, editar y ocultar.
+- Portal permite cambiar la contraseña de administrador; la acción de ocultar conserva los registros en vez de borrarlos.
 - Cuenta inicial de administrador creada en D1; la contraseña no se guarda en texto plano.
 - Portal independiente disponible en `https://rosas-eternas-api.jacoboochoabedoya.workers.dev/admin`.
 - API pública de catálogo con CORS de solo lectura; la rama `cloudflare-migration` ya prepara el frontend para consultar el catálogo D1 en vez de depender de los arrays locales.
@@ -23,7 +24,7 @@ Actualizado: 2027-01-02
 ## Pendiente antes de sustituir el sitio actual
 - Verificar desde un navegador real el inicio de sesión y operaciones del portal; la herramienta de navegación no pudo abrir el dominio workers.dev.
 - Desplegar el frontend actualizado (aún aislado en la rama `cloudflare-migration`) después de compilarlo y probarlo.
-- Añadir gestión de categorías y tarifas de domicilio al portal.
+- Probar desde un navegador real el inicio de sesión, cambio de contraseña y operaciones CRUD del portal.
 - Definir almacenamiento persistente para fotos/videos de productos y archivos de pedidos. R2 no está habilitado; no usar D1 como sustituto improvisado para archivos grandes.
 - Migrar flujo de pedidos, comprobantes, adjuntos y notificaciones.
 - Migrar consulta de estado, papelera e historial.
