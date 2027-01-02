@@ -1,30 +1,121 @@
+const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
+const html = (body) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "content-security-policy": "default-src 'self' 'unsafe-inline'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" } });
+const encoder = new TextEncoder();
+function b64url(bytes) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_"); }
+function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const raw = atob(s); return Uint8Array.from(raw, c => c.charCodeAt(0)); }
+async function sign(value, secret) { const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value)))); }
+async function validSession(request, env) {
+  if (!env.SESSION_SECRET) return false;
+  const cookie = request.headers.get("cookie") || "";
+  const match = cookie.match(/(?:^|;\\s*)re_admin=([^;]+)/);
+  if (!match) return false;
+  const parts = match[1].split(".");
+  if (parts.length !== 2) return false;
+  try {
+    const payload = new TextDecoder().decode(unb64url(parts[0]));
+    const data = JSON.parse(payload);
+    if (!data.exp || data.exp < Date.now()) return false;
+    const expected = await sign(parts[0], env.SESSION_SECRET);
+    const a = encoder.encode(expected), b = encoder.encode(parts[1]);
+    if (a.length !== b.length) return false;
+    return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(a, b) : a.every((v, i) => v === b[i]);
+  } catch { return false; }
+}
+function sameOrigin(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return request.method === "GET" || request.method === "HEAD";
+  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+}
+function cleanText(v, max = 180) { return typeof v === "string" ? v.trim().slice(0, max) : ""; }
+function validPrice(v) { return Number.isSafeInteger(v) && v >= 0 && v <= 100000000; }
+const loginPage = '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso | Rosas Eternas</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff5f8;font:16px Arial;color:#333;padding:20px}.card{background:white;padding:30px;border-radius:18px;max-width:390px;width:100%;box-shadow:0 8px 35px #87385220}h1{color:#873852;margin:0 0 8px}p{color:#666}input,button{width:100%;padding:14px;border-radius:9px;font-size:16px}input{border:1px solid #ddd;margin:10px 0 16px}button{border:0;background:#873852;color:white;font-weight:bold;cursor:pointer}#msg{color:#b42318;font-size:14px}</style><div class="card"><h1>Rosas Eternas</h1><p>Administración de la tienda</p><form id="f"><label>Contraseña de administrador</label><input id="pw" type="password" required autocomplete="current-password"><button>Ingresar</button></form><p id="msg"></p></div><script>document.getElementById("f").onsubmit=async e=>{e.preventDefault();let b=document.querySelector("button"),m=document.getElementById("msg");b.disabled=true;m.textContent="Verificando...";try{let r=await fetch("/api/admin/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({password:document.getElementById("pw").value})});let d=await r.json();if(!r.ok)throw Error(d.error||"No fue posible ingresar");location.href="/admin"}catch(x){m.textContent=x.message;b.disabled=false}}</script></html>';
+const adminPage = '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin | Rosas Eternas</title><style>*{box-sizing:border-box}body{margin:0;background:#fff8fa;color:#333;font:15px Arial}header{background:#873852;color:white;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px}main{max-width:1100px;margin:24px auto;padding:0 16px}.panel{background:white;border:1px solid #f0dce3;border-radius:14px;padding:18px;margin-bottom:18px}h1{font-size:22px;margin:0}h2{font-size:18px;color:#873852;margin:0 0 14px}form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}input,textarea,select,button{font:inherit;padding:11px;border:1px solid #ddd;border-radius:8px;width:100%}textarea{min-height:70px}button{background:#873852;color:white;border:0;font-weight:bold;cursor:pointer}button.secondary{background:#f6e8ed;color:#873852}button.danger{background:#a12b39}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{width:auto}.row{border-top:1px solid #eee;padding:12px 0;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.muted{color:#777;font-size:13px}#msg{padding:10px;color:#873852}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #eee} @media(max-width:600px){header{align-items:flex-start;flex-direction:column}.row{grid-template-columns:1fr}.actions button{flex:1}}</style><header><div><h1>Rosas Eternas · Administración</h1><div>Catálogo conectado a Cloudflare</div></div><button id="logout" style="width:auto;background:#fff;color:#873852">Cerrar sesión</button></header><main><div id="msg"></div><section class="panel"><h2>Crear producto</h2><form id="productForm" class="grid"><input name="code" placeholder="Código (ej. ROS035)" required><input name="name" placeholder="Nombre del producto" required><input name="price" type="number" min="0" placeholder="Precio en COP" required><input name="category" placeholder="Categoría"><input name="sortOrder" type="number" placeholder="Orden" value="0"><textarea name="description" placeholder="Descripción"></textarea><label><input name="available" type="checkbox" checked style="width:auto"> Disponible</label><label><input name="custom" type="checkbox" checked style="width:auto"> Permite personalización</label><button>Guardar producto</button></form></section><section class="panel"><h2>Productos registrados</h2><div id="products">Cargando...</div></section><section class="panel"><h2>Crear adicional</h2><form id="addonForm" class="grid"><input name="code" placeholder="Código (ej. AD013)" required><input name="name" placeholder="Nombre del adicional" required><input name="price" type="number" min="0" placeholder="Precio en COP" required><input name="min" type="number" min="0" value="1" placeholder="Mínimo"><input name="max" type="number" min="1" value="50" placeholder="Máximo"><input name="sortOrder" type="number" value="0" placeholder="Orden"><textarea name="description" placeholder="Descripción"></textarea><label><input name="available" type="checkbox" checked style="width:auto"> Disponible</label><label><input name="allowsFile" type="checkbox" style="width:auto"> Permite archivo</label><label><input name="customText" type="checkbox" style="width:auto"> Permite texto personalizado</label><button>Guardar adicional</button></form></section><section class="panel"><h2>Adicionales registrados</h2><div id="addons">Cargando...</div></section><p class="muted">Esta consola administra datos. La carga de fotos y videos todavía no está habilitada porque falta definir almacenamiento de archivos.</p></main><script>
+const $=s=>document.querySelector(s);const msg=t=>$("#msg").textContent=t;
+async function api(path,opts={}){let r=await fetch(path,{...opts,headers:{"content-type":"application/json",...(opts.headers||{})}});let d=await r.json();if(r.status===401){location.href="/admin/login";throw Error("Sesión vencida")}if(!r.ok)throw Error(d.error||"Error");return d}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function load(){try{let d=await api("/api/admin/products");$("#products").innerHTML=d.products.map(p=>'<div class="row"><div><b>'+esc(p.code)+' · '+esc(p.name)+'</b><div class="muted">$'+Number(p.price).toLocaleString("es-CO")+' · '+esc(p.category)+' · '+(p.available?"Disponible":"Oculto")+'</div></div><div class="actions"><button class="secondary" onclick="editProduct('+JSON.stringify(p.code)+')">Editar</button><button class="danger" onclick="removeProduct('+JSON.stringify(p.code)+')">Eliminar</button></div></div>').join("")||"No hay productos";let a=await api("/api/admin/addons");$("#addons").innerHTML=a.addons.map(p=>'<div class="row"><div><b>'+esc(p.code)+' · '+esc(p.name)+'</b><div class="muted">$'+Number(p.price).toLocaleString("es-CO")+' · '+(p.available?"Disponible":"Oculto")+'</div></div><div class="actions"><button class="secondary" onclick="editAddon('+JSON.stringify(p.code)+')">Editar</button><button class="danger" onclick="removeAddon('+JSON.stringify(p.code)+')">Eliminar</button></div></div>').join("")||"No hay adicionales"}catch(e){msg(e.message)}}
+window.editProduct=async code=>{let p=(await api("/api/admin/products")).products.find(x=>x.code===code);if(!p)return;let name=prompt("Nombre",p.name);if(name===null)return;let price=prompt("Precio COP",p.price);if(price===null)return;let category=prompt("Categoría",p.category);if(category===null)return;try{await api("/api/admin/products/"+encodeURIComponent(code),{method:"PUT",body:JSON.stringify({...p,name,price:Number(price),category})});msg("Producto actualizado");load()}catch(e){msg(e.message)}};
+window.removeProduct=async code=>{if(!confirm("¿Eliminar el producto "+code+"?"))return;try{await api("/api/admin/products/"+encodeURIComponent(code),{method:"DELETE"});msg("Producto eliminado");load()}catch(e){msg(e.message)}};
+window.editAddon=async code=>{let p=(await api("/api/admin/addons")).addons.find(x=>x.code===code);if(!p)return;let name=prompt("Nombre",p.name);if(name===null)return;let price=prompt("Precio COP",p.price);if(price===null)return;try{await api("/api/admin/addons/"+encodeURIComponent(code),{method:"PUT",body:JSON.stringify({...p,name,price:Number(price)})});msg("Adicional actualizado");load()}catch(e){msg(e.message)}};
+window.removeAddon=async code=>{if(!confirm("¿Eliminar el adicional "+code+"?"))return;try{await api("/api/admin/addons/"+encodeURIComponent(code),{method:"DELETE"});msg("Adicional eliminado");load()}catch(e){msg(e.message)}};
+$("#productForm").onsubmit=async e=>{e.preventDefault();let f=new FormData(e.target),v=Object.fromEntries(f);v.price=Number(v.price);v.sortOrder=Number(v.sortOrder);v.available=f.has("available");v.custom=f.has("custom");try{await api("/api/admin/products",{method:"POST",body:JSON.stringify(v)});e.target.reset();msg("Producto creado");load()}catch(x){msg(x.message)}};
+$("#addonForm").onsubmit=async e=>{e.preventDefault();let f=new FormData(e.target),v=Object.fromEntries(f);for(let k of ["price","min","max","sortOrder"])v[k]=Number(v[k]);for(let k of ["available","allowsFile","customText"])v[k]=f.has(k);try{await api("/api/admin/addons",{method:"POST",body:JSON.stringify(v)});e.target.reset();msg("Adicional creado");load()}catch(x){msg(x.message)}};
+$("#logout").onclick=async()=>{await fetch("/api/admin/logout",{method:"POST"});location.href="/admin/login"};load();
+</script></html>';
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    const headers = {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "public, max-age=60",
-      "access-control-allow-origin": "*",
-      "access-control-allow-methods": "GET, OPTIONS",
-      "access-control-allow-headers": "content-type"
-    };
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-    if (request.method !== "GET") return Response.json({ error: "Method not allowed" }, { status: 405, headers });
-    try {
-      if (url.pathname === "/health") {
-        const row = await env.DB.prepare("SELECT 1 AS ok").first();
-        return Response.json({ ok: row?.ok === 1, service: "rosas-eternas-api" }, { headers });
-      }
-      if (url.pathname === "/api/catalog") {
-        const [products, addons] = await Promise.all([
-          env.DB.prepare("SELECT product_code AS code, name, price, description, category, category_slug AS categorySlug, is_available AS available, sort_order AS sortOrder, allow_customization AS allowCustomization FROM store_products WHERE is_available = 1 ORDER BY sort_order, product_code").all(),
-          env.DB.prepare("SELECT addon_code AS code, name, price, description, is_available AS available, min_quantity AS min, max_quantity AS max, requires_file AS requiresFile, allows_file AS allowsFile, allows_custom_text AS customText, sort_order AS sortOrder FROM store_addons WHERE is_available = 1 ORDER BY sort_order, addon_code").all()
-        ]);
-        return Response.json({ products: products.results, addons: addons.results, counts: { products: products.results.length, addons: addons.results.length } }, { headers });
-      }
-      return Response.json({ error: "Not found" }, { status: 404, headers });
-    } catch (error) {
-      return Response.json({ error: "Database unavailable" }, { status: 503, headers });
+    const url = new URL(request.url), path = url.pathname, method = request.method;
+    if (path === "/health" && method === "GET") {
+      try { const row = await env.DB.prepare("SELECT 1 AS ok").first(); return json({ ok: row?.ok === 1, service: "rosas-eternas-api" }); }
+      catch { return json({ error: "Database unavailable" }, 503); }
     }
+    if (path === "/api/catalog" && method === "GET") {
+      try {
+        const [p, a] = await Promise.all([
+          env.DB.prepare("SELECT product_code AS code,name,price,description,category,category_slug AS categorySlug,is_available AS available,sort_order AS sortOrder,allow_customization AS allowCustomization FROM store_products WHERE is_available=1 ORDER BY sort_order,product_code").all(),
+          env.DB.prepare("SELECT addon_code AS code,name,price,description,is_available AS available,min_quantity AS min,max_quantity AS max,requires_file AS requiresFile,allows_file AS allowsFile,allows_custom_text AS customText,sort_order AS sortOrder FROM store_addons WHERE is_available=1 ORDER BY sort_order,addon_code").all()
+        ]);
+        return json({ products: p.results, addons: a.results, counts: { products: p.results.length, addons: a.results.length } }, 200, { "cache-control": "public, max-age=60" });
+      } catch { return json({ error: "Database unavailable" }, 503); }
+    }
+    if (path === "/admin/login" && method === "GET") return html(loginPage);
+    if (path === "/admin" && method === "GET") return await validSession(request, env) ? html(adminPage) : Response.redirect(new URL("/admin/login", url), 302);
+    if (path === "/api/admin/login" && method === "POST") {
+      if (!sameOrigin(request)) return json({ error: "Origen no permitido" }, 403);
+      if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({ error: "Falta configurar las credenciales seguras del administrador" }, 503);
+      try {
+        const body = await request.json();
+        const password = typeof body.password === "string" ? body.password : "";
+        const a = encoder.encode(password), b = encoder.encode(env.ADMIN_PASSWORD);
+        if (a.length !== b.length || !a.every((v, i) => v === b[i])) return json({ error: "Contraseña incorrecta" }, 401);
+        const payload = b64url(encoder.encode(JSON.stringify({ exp: Date.now() + 8 * 60 * 60 * 1000 })));
+        const sig = await sign(payload, env.SESSION_SECRET);
+        return json({ ok: true }, 200, { "set-cookie": "re_admin=" + payload + "." + sig + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800" });
+      } catch { return json({ error: "Solicitud inválida" }, 400); }
+    }
+    if (path === "/api/admin/logout" && method === "POST") return json({ ok: true }, 200, { "set-cookie": "re_admin=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0" });
+    if (path.startsWith("/api/admin/")) {
+      if (!sameOrigin(request)) return json({ error: "Origen no permitido" }, 403);
+      if (!(await validSession(request, env))) return json({ error: "No autorizado" }, 401);
+      const parts = path.split("/").filter(Boolean), resource = parts[2], code = parts[3] ? decodeURIComponent(parts[3]) : "";
+      const isProduct = resource === "products", isAddon = resource === "addons";
+      if (!isProduct && !isAddon) return json({ error: "Ruta no encontrada" }, 404);
+      const table = isProduct ? "store_products" : "store_addons", codeCol = isProduct ? "product_code" : "addon_code";
+      if (method === "GET" && !code) {
+        const result = await env.DB.prepare("SELECT " + (isProduct ? "product_code AS code,name,price,description,category,category_slug AS categorySlug,is_available AS available,sort_order AS sortOrder,allow_customization AS custom" : "addon_code AS code,name,price,description,is_available AS available,sort_order AS sortOrder,min_quantity AS min,max_quantity AS max,requires_file AS requiresFile,allows_file AS allowsFile,allows_custom_text AS customText") + " FROM " + table + " ORDER BY sort_order," + codeCol).all();
+        return json({ [resource]: result.results });
+      }
+      if (method === "POST" && !code) {
+        const body = await request.json();
+        const productCode = cleanText(body.code, 24).toUpperCase(), name = cleanText(body.name, 120), price = Number(body.price);
+        if (!/^[A-Z0-9_-]{3,24}$/.test(productCode) || !name || !validPrice(price)) return json({ error: "Código, nombre o precio inválido" }, 400);
+        const id = crypto.randomUUID();
+        if (isProduct) {
+          const category = cleanText(body.category, 80), slug = category.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          await env.DB.prepare("INSERT INTO store_products (id,product_code,name,price,description,category,category_slug,is_available,sort_order,allow_customization) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id, productCode, name, price, cleanText(body.description, 1000), category, slug, body.available ? 1 : 0, Number(body.sortOrder) || 0, body.custom ? 1 : 0).run();
+        } else {
+          const min = Math.max(0, Math.min(999, Number(body.min) || 1)), max = Math.max(min, Math.min(999, Number(body.max) || 50));
+          await env.DB.prepare("INSERT INTO store_addons (id,addon_code,name,price,description,is_available,sort_order,min_quantity,max_quantity,requires_file,allows_file,allows_custom_text) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(id, productCode, name, price, cleanText(body.description, 1000), body.available ? 1 : 0, Number(body.sortOrder) || 0, min, max, 0, body.allowsFile ? 1 : 0, body.customText ? 1 : 0).run();
+        }
+        return json({ ok: true, code: productCode }, 201);
+      }
+      if (code && method === "PUT") {
+        const body = await request.json(), name = cleanText(body.name, 120), price = Number(body.price);
+        if (!name || !validPrice(price)) return json({ error: "Nombre o precio inválido" }, 400);
+        if (isProduct) {
+          const category = cleanText(body.category, 80), slug = category.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          await env.DB.prepare("UPDATE store_products SET name=?,price=?,description=?,category=?,category_slug=?,is_available=?,sort_order=?,allow_customization=?,updated_at=CURRENT_TIMESTAMP WHERE product_code=?").bind(name, price, cleanText(body.description, 1000), category, slug, body.available === false ? 0 : 1, Number(body.sortOrder) || 0, body.custom === false ? 0 : 1, code).run();
+        } else {
+          await env.DB.prepare("UPDATE store_addons SET name=?,price=?,description=?,is_available=?,sort_order=?,min_quantity=?,max_quantity=?,allows_file=?,allows_custom_text=? WHERE addon_code=?").bind(name, price, cleanText(body.description, 1000), body.available === false ? 0 : 1, Number(body.sortOrder) || 0, Math.max(0, Number(body.min) || 1), Math.max(1, Number(body.max) || 50), body.allowsFile ? 1 : 0, body.customText ? 1 : 0, code).run();
+        }
+        return json({ ok: true });
+      }
+      if (code && method === "DELETE") {
+        await env.DB.prepare("DELETE FROM " + table + " WHERE " + codeCol + "=?").bind(code).run();
+        return json({ ok: true });
+      }
+      return json({ error: "Método no permitido" }, 405);
+    }
+    return json({ error: "Not found" }, 404);
   }
 };
