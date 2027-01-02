@@ -1,24 +1,20 @@
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
 const html = (body) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "content-security-policy": "default-src 'self' 'unsafe-inline'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" } });
 const encoder = new TextEncoder();
-function b64url(bytes) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_"); }
-function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const raw = atob(s); return Uint8Array.from(raw, c => c.charCodeAt(0)); }
-async function sign(value, secret) { const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value)))); }
+function hex(bytes) { return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(""); }
+async function sign(value, secret) { const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value)))); }
 async function validSession(request, env) {
   if (!env.SESSION_SECRET) return false;
   const cookie = request.headers.get("cookie") || "";
-  const match = cookie.match(/(?:^|;\\s*)re_admin=([^;]+)/);
-  if (!match) return false;
-  const parts = match[1].split(".");
-  if (parts.length !== 2) return false;
+  const item = cookie.split(";").map(x => x.trim()).find(x => x.startsWith("re_admin="));
+  if (!item) return false;
+  const parts = item.slice(9).split(".");
+  if (parts.length !== 2 || !/^\d+$/.test(parts[0]) || Number(parts[0]) < Date.now()) return false;
   try {
-    const payload = new TextDecoder().decode(unb64url(parts[0]));
-    const data = JSON.parse(payload);
-    if (!data.exp || data.exp < Date.now()) return false;
     const expected = await sign(parts[0], env.SESSION_SECRET);
     const a = encoder.encode(expected), b = encoder.encode(parts[1]);
     if (a.length !== b.length) return false;
-    return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(a, b) : a.every((v, i) => v === b[i]);
+    return a.every((v, i) => v === b[i]);
   } catch { return false; }
 }
 function sameOrigin(request) {
@@ -91,7 +87,7 @@ export default {
         if (!/^[A-Z0-9_-]{3,24}$/.test(productCode) || !name || !validPrice(price)) return json({ error: "Código, nombre o precio inválido" }, 400);
         const id = crypto.randomUUID();
         if (isProduct) {
-          const category = cleanText(body.category, 80), slug = category.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          const category = cleanText(body.category, 80), slug = category.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
           await env.DB.prepare("INSERT INTO store_products (id,product_code,name,price,description,category,category_slug,is_available,sort_order,allow_customization) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id, productCode, name, price, cleanText(body.description, 1000), category, slug, body.available ? 1 : 0, Number(body.sortOrder) || 0, body.custom ? 1 : 0).run();
         } else {
           const min = Math.max(0, Math.min(999, Number(body.min) || 1)), max = Math.max(min, Math.min(999, Number(body.max) || 50));
