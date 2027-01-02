@@ -1,4 +1,3 @@
-
 import { updateSession } from "./lib/supabase/proxy";
 import { NextRequest } from "next/server";
 
@@ -7,7 +6,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  // La tienda pública no debe depender de Supabase para cargar.
+  // La sesión se actualiza únicamente dentro del panel administrativo.
+  matcher: ["/admin/:path*"],
 };
