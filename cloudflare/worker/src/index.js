@@ -4,14 +4,15 @@ const encoder = new TextEncoder();
 function hex(bytes) { return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(""); }
 async function sign(value, secret) { const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value)))); }
 async function validSession(request, env) {
-  if (!env.SESSION_SECRET) return false;
   const cookie = request.headers.get("cookie") || "";
   const item = cookie.split(";").map(x => x.trim()).find(x => x.startsWith("re_admin="));
   if (!item) return false;
   const parts = item.slice(9).split(".");
   if (parts.length !== 2 || !/^\d+$/.test(parts[0]) || Number(parts[0]) < Date.now()) return false;
   try {
-    const expected = await sign(parts[0], env.SESSION_SECRET);
+    const admin = await env.DB.prepare("SELECT password_hash FROM store_admins ORDER BY created_at LIMIT 1").first();
+    if (!admin?.password_hash) return false;
+    const expected = await sign(parts[0], admin.password_hash);
     const a = encoder.encode(expected), b = encoder.encode(parts[1]);
     if (a.length !== b.length) return false;
     return a.every((v, i) => v === b[i]);
@@ -58,14 +59,18 @@ export default {
     if (path === "/admin" && method === "GET") return await validSession(request, env) ? html(adminPage) : Response.redirect(new URL("/admin/login", url), 302);
     if (path === "/api/admin/login" && method === "POST") {
       if (!sameOrigin(request)) return json({ error: "Origen no permitido" }, 403);
-      if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({ error: "Falta configurar las credenciales seguras del administrador" }, 503);
       try {
         const body = await request.json();
         const password = typeof body.password === "string" ? body.password : "";
-        const a = encoder.encode(password), b = encoder.encode(env.ADMIN_PASSWORD);
+        if (password.length < 16 || password.length > 200) return json({ error: "Contraseña incorrecta" }, 401);
+        const admin = await env.DB.prepare("SELECT password_hash FROM store_admins ORDER BY created_at LIMIT 1").first();
+        if (!admin?.password_hash) return json({ error: "Administrador no configurado" }, 503);
+        const [salt, savedHash] = admin.password_hash.split(":");
+        const computed = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(salt + ":" + password))));
+        const a = encoder.encode(computed), b = encoder.encode(savedHash || "");
         if (a.length !== b.length || !a.every((v, i) => v === b[i])) return json({ error: "Contraseña incorrecta" }, 401);
         const payload = String(Date.now() + 8 * 60 * 60 * 1000);
-        const sig = await sign(payload, env.SESSION_SECRET);
+        const sig = await sign(payload, admin.password_hash);
         return json({ ok: true }, 200, { "set-cookie": "re_admin=" + payload + "." + sig + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800" });
       } catch { return json({ error: "Solicitud inválida" }, 400); }
     }
