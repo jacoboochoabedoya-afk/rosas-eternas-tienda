@@ -48,11 +48,12 @@ export default {
     }
     if (path === "/api/catalog" && method === "GET") {
       try {
-        const [p, a] = await Promise.all([
+        const [p, a, rates] = await Promise.all([
           env.DB.prepare("SELECT product_code AS code,name,price,description,category,category_slug AS categorySlug,is_available AS available,sort_order AS sortOrder,allow_customization AS allowCustomization FROM store_products WHERE is_available=1 ORDER BY sort_order,product_code").all(),
-          env.DB.prepare("SELECT addon_code AS code,name,price,description,is_available AS available,min_quantity AS min,max_quantity AS max,requires_file AS requiresFile,allows_file AS allowsFile,allows_custom_text AS customText,sort_order AS sortOrder FROM store_addons WHERE is_available=1 ORDER BY sort_order,addon_code").all()
+          env.DB.prepare("SELECT addon_code AS code,name,price,description,is_available AS available,min_quantity AS min,max_quantity AS max,requires_file AS requiresFile,allows_file AS allowsFile,allows_custom_text AS customText,sort_order AS sortOrder FROM store_addons WHERE is_available=1 ORDER BY sort_order,addon_code").all(),
+          env.DB.prepare("SELECT neighborhood, NULL AS commune, delivery_fee, requires_quote FROM store_delivery_rates WHERE is_active=1 ORDER BY neighborhood").all()
         ]);
-        return json({ products: p.results, addons: a.results, counts: { products: p.results.length, addons: a.results.length } }, 200, { "cache-control": "public, max-age=60", "access-control-allow-origin": "*" });
+        return json({ products: p.results, addons: a.results, deliveryRates: rates.results, counts: { products: p.results.length, addons: a.results.length } }, 200, { "cache-control": "public, max-age=60", "access-control-allow-origin": "*" });
       } catch { return json({ error: "Database unavailable" }, 503); }
     }
     if (path === "/admin/login" && method === "GET") return html(loginPage);
@@ -79,6 +80,53 @@ export default {
       if (!sameOrigin(request)) return json({ error: "Origen no permitido" }, 403);
       if (!(await validSession(request, env))) return json({ error: "No autorizado" }, 401);
       const parts = path.split("/").filter(Boolean), resource = parts[2], code = parts[3] ? decodeURIComponent(parts[3]) : "";
+      if (resource === "categories") {
+        if (method === "GET" && !code) {
+          const rows = await env.DB.prepare("SELECT id,name,slug,sort_order AS sortOrder,is_active AS active FROM store_categories ORDER BY sort_order,name").all();
+          return json({ categories: rows.results });
+        }
+        if (method === "POST" && !code) {
+          const body = await request.json(), name = cleanText(body.name, 80);
+          const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          if (!name || !slug) return json({ error: "Nombre de categoría inválido" }, 400);
+          await env.DB.prepare("INSERT INTO store_categories (id,name,slug,sort_order,is_active) VALUES (?,?,?,?,1)").bind(crypto.randomUUID(), name, slug, Number(body.sortOrder) || 0).run();
+          return json({ ok: true }, 201);
+        }
+        if (code && method === "PUT") {
+          const body = await request.json(), name = cleanText(body.name, 80), slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          if (!name || !slug) return json({ error: "Nombre de categoría inválido" }, 400);
+          await env.DB.prepare("UPDATE store_categories SET name=?,slug=?,sort_order=?,is_active=? WHERE id=?").bind(name, slug, Number(body.sortOrder) || 0, body.active ? 1 : 0, code).run();
+          return json({ ok: true });
+        }
+        if (code && method === "DELETE") {
+          await env.DB.prepare("UPDATE store_categories SET is_active=0 WHERE id=?").bind(code).run();
+          return json({ ok: true });
+        }
+        return json({ error: "Método no permitido" }, 405);
+      }
+      if (resource === "delivery-rates") {
+        if (method === "GET" && !code) {
+          const rows = await env.DB.prepare("SELECT id,neighborhood,delivery_fee AS deliveryFee,requires_quote AS requiresQuote,is_active AS active FROM store_delivery_rates ORDER BY neighborhood").all();
+          return json({ rates: rows.results });
+        }
+        if (method === "POST" && !code) {
+          const body = await request.json(), neighborhood = cleanText(body.neighborhood, 120), fee = Number(body.deliveryFee);
+          if (!neighborhood || !validPrice(fee)) return json({ error: "Barrio o tarifa inválida" }, 400);
+          await env.DB.prepare("INSERT INTO store_delivery_rates (id,neighborhood,delivery_fee,requires_quote,is_active) VALUES (?,?,?,?,1)").bind(crypto.randomUUID(), neighborhood, fee, body.requiresQuote ? 1 : 0).run();
+          return json({ ok: true }, 201);
+        }
+        if (code && method === "PUT") {
+          const body = await request.json(), neighborhood = cleanText(body.neighborhood, 120), fee = Number(body.deliveryFee);
+          if (!neighborhood || !validPrice(fee)) return json({ error: "Barrio o tarifa inválida" }, 400);
+          await env.DB.prepare("UPDATE store_delivery_rates SET neighborhood=?,delivery_fee=?,requires_quote=?,is_active=? WHERE id=?").bind(neighborhood, fee, body.requiresQuote ? 1 : 0, body.active ? 1 : 0, code).run();
+          return json({ ok: true });
+        }
+        if (code && method === "DELETE") {
+          await env.DB.prepare("UPDATE store_delivery_rates SET is_active=0 WHERE id=?").bind(code).run();
+          return json({ ok: true });
+        }
+        return json({ error: "Método no permitido" }, 405);
+      }
       const isProduct = resource === "products", isAddon = resource === "addons";
       if (!isProduct && !isAddon) return json({ error: "Ruta no encontrada" }, 404);
       const table = isProduct ? "store_products" : "store_addons", codeCol = isProduct ? "product_code" : "addon_code";
@@ -104,7 +152,7 @@ export default {
         const body = await request.json(), name = cleanText(body.name, 120), price = Number(body.price);
         if (!name || !validPrice(price)) return json({ error: "Nombre o precio inválido" }, 400);
         if (isProduct) {
-          const category = cleanText(body.category, 80), slug = category.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          const category = cleanText(body.category, 80), slug = category.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
           await env.DB.prepare("UPDATE store_products SET name=?,price=?,description=?,category=?,category_slug=?,is_available=?,sort_order=?,allow_customization=?,updated_at=CURRENT_TIMESTAMP WHERE product_code=?").bind(name, price, cleanText(body.description, 1000), category, slug, body.available ? 1 : 0, Number(body.sortOrder) || 0, body.custom ? 1 : 0, code).run();
         } else {
           await env.DB.prepare("UPDATE store_addons SET name=?,price=?,description=?,is_available=?,sort_order=?,min_quantity=?,max_quantity=?,allows_file=?,allows_custom_text=? WHERE addon_code=?").bind(name, price, cleanText(body.description, 1000), body.available ? 1 : 0, Number(body.sortOrder) || 0, Math.max(0, Number(body.min) || 1), Math.max(1, Number(body.max) || 50), body.allowsFile ? 1 : 0, body.customText ? 1 : 0, code).run();
